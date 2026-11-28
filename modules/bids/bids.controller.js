@@ -60,7 +60,7 @@ let BidsController = class BidsController {
                 detail: 'Session token proves control of a different address than ?buyer=.',
             });
         }
-        await this.bids.deleteByOutpointAndBuyer(this.bids.network, catTxid, catVout, buyerOrdinalsAddress);
+        await this.bids.cancelByOutpointAndBuyer(this.bids.network, catTxid, catVout, buyerOrdinalsAddress);
         reply.header('Cache-Control', NO_STORE);
     }
 };
@@ -150,9 +150,10 @@ __decorate([
     (0, cat21_session_guard_1.ApiSessionHeaders)(),
     (0, throttler_1.Throttle)({ default: { limit: 30, ttl: 60_000 } }),
     (0, swagger_1.ApiOperation)({
-        summary: 'Delete a bid (buyer cancels)',
+        summary: 'Withdraw a bid (buyer cancels)',
         description: 'Removes the bid uniquely identified by (catTxid, catVout, ' +
-            'buyer_ordinals_address). Requires the session-token headers ' +
+            'buyer_ordinals_address) from the open orderbook; the bid is kept in ' +
+            'the orderbook archive as `cancelled`. Requires the session-token headers ' +
             '(X-Cat21-Session-Address / -Valid-Until / -Signature) proving ' +
             'control of `?buyer=`. The pruner uses BidsService directly and ' +
             'is unaffected by this route\'s auth.',
@@ -160,7 +161,7 @@ __decorate([
     (0, swagger_1.ApiParam)({ name: 'catTxid', description: 'Cat UTXO txid.' }),
     (0, swagger_1.ApiParam)({ name: 'catVout', example: 0 }),
     (0, swagger_1.ApiQuery)({ name: 'buyer', type: String, description: 'Buyer ordinals address (unique-key second half). Must match the session address.' }),
-    (0, swagger_1.ApiNoContentResponse)({ description: 'Deleted (or already absent).' }),
+    (0, swagger_1.ApiNoContentResponse)({ description: 'Withdrawn (or already absent).' }),
     __param(0, (0, common_1.Param)('catTxid')),
     __param(1, (0, common_1.Param)('catVout', common_1.ParseIntPipe)),
     __param(2, (0, common_1.Query)('buyer')),

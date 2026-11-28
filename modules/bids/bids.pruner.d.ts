@@ -17,5 +17,5 @@ export declare class BidsPruner implements OnModuleInit, OnModuleDestroy {
     runPrune(): Promise<void>;
     private runPruneInner;
     private checkBuyerInputsLive;
-    private dropRow;
+    private archiveRow;
 }

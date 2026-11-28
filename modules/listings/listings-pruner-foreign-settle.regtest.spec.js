@@ -5,6 +5,8 @@ const drizzle_orm_1 = require("drizzle-orm");
 const stack_1 = require("ordpool-sdk/e2e/stack");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const listings_1 = require("../shared/drizzle/schema/listings");
+const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
+const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
 const listings_pruner_1 = require("./listings.pruner");
 const listings_service_1 = require("./listings.service");
@@ -51,6 +53,7 @@ async function poll(fn, label, tries = 90, delayMs = 2_000) {
     throw new Error(`timed out waiting for: ${label}`);
 }
 const ORD_API_URL = process.env.ORD_API_URL ?? (0, stack_1.stackUrl)('ord');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? (0, stack_1.stackUrl)('electrs');
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${(0, stack_1.stackPort)('mariadb')}/cat21`;
 function configStub(value) {
     return { getOrThrow: () => value };
@@ -59,6 +62,7 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
     let drizzle;
     let ordClient;
     let pruner;
+    let electrsClient;
     let catNumber;
     let mintTxid;
     const listingNetwork = 'regtest';
@@ -68,7 +72,8 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
         await drizzle.onModuleInit();
         ordClient = new ord_client_service_1.OrdClientService(configStub(ORD_API_URL));
         const listingsService = new listings_service_1.ListingsService(drizzle, ordClient);
-        pruner = new listings_pruner_1.ListingsPruner(drizzle, ordClient, listingsService);
+        electrsClient = new electrs_client_service_1.ElectrsClientService(configStub(ELECTRS_API_URL));
+        pruner = new listings_pruner_1.ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
         const funding = pickFundingUtxo(1_000_000);
         const catAddr = wcli('getnewaddress', '', 'bech32');
         const changeAddr = wcli('getnewaddress');
@@ -92,7 +97,7 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
             catTxid: mintTxid,
             catVout: 0,
             ordinalsAddress: catAddr,
-            signedAt: Date.now(),
+            signedAt: Math.floor(Date.now() / 1000),
             signature: '',
         });
     }, 300_000);
@@ -101,6 +106,9 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
             await drizzle.db
                 .delete(listings_1.listings)
                 .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(listings_1.listings.catTxid, mintTxid), (0, drizzle_orm_1.eq)(listings_1.listings.catVout, 0)));
+            await drizzle.db
+                .delete(orderbook_archive_1.listingsArchive)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(orderbook_archive_1.listingsArchive.catTxid, mintTxid), (0, drizzle_orm_1.eq)(orderbook_archive_1.listingsArchive.catVout, 0)));
         }
         await drizzle?.onModuleDestroy();
     });
@@ -132,12 +140,31 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
         expect(moved.txid).toBe(moveTxid);
         expect(moved.vout).toBe(0);
         expect(moved.ordinalsAddress).toBe(buyerAddr);
+        await poll(async () => {
+            const io = await electrsClient.getTxIo(moveTxid);
+            return typeof io === 'object' && io.confirmation ? io : null;
+        }, `electrs to report ${moveTxid} confirmed`);
         await pruner.runPrune();
         const after = await drizzle.db
             .select()
             .from(listings_1.listings)
             .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(listings_1.listings.catTxid, mintTxid), (0, drizzle_orm_1.eq)(listings_1.listings.catVout, 0)));
         expect(after).toHaveLength(0);
+        const settleBlock = bcliJson('getblock', bcliJson('getrawtransaction', moveTxid, 'true').blockhash);
+        const archived = await drizzle.db
+            .select()
+            .from(orderbook_archive_1.listingsArchive)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(orderbook_archive_1.listingsArchive.catTxid, mintTxid), (0, drizzle_orm_1.eq)(orderbook_archive_1.listingsArchive.catVout, 0)));
+        expect(archived).toHaveLength(1);
+        expect(archived[0]).toMatchObject({
+            catNumber,
+            askSats: 50_000,
+            closeReason: 'spent',
+            settleTxid: moveTxid,
+            saleSats: null,
+            settleBlockHeight: settleBlock.height,
+            settleBlockTime: settleBlock.time,
+        });
     }, 300_000);
 });
 //# sourceMappingURL=listings-pruner-foreign-settle.regtest.spec.js.map

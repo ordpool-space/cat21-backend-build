@@ -1,20 +1,39 @@
+export declare function bidColumns(): {
+    network: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"network", [string, ...string[]], 16>>;
+    catTxid: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"cat_txid", [string, ...string[]], 64>>;
+    catVout: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlIntBuilderInitial<"cat_vout">>;
+    catsOnUtxo: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlCustomColumnBuilder<{
+        name: "cats_on_utxo";
+        dataType: "custom";
+        columnType: "MySqlCustomColumn";
+        data: number[];
+        driverParam: string;
+        enumValues: undefined;
+    }>>;
+    headlineCatNumber: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlIntBuilderInitial<"headline_cat_number">>;
+    bidSats: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlBigInt53BuilderInitial<"bid_sats">>;
+    buyerOrdinalsAddress: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"buyer_ordinals_address", [string, ...string[]], 128>>;
+    buyerPaymentAddress: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"buyer_payment_address", [string, ...string[]], 128>>;
+    sellerPaymentAddress: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"seller_payment_address", [string, ...string[]], 128>>;
+    psbtBase64: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlTextBuilderInitial<"psbt_base64", [string, ...string[]]>>;
+};
 export declare const bids: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
     name: "bids";
     schema: undefined;
     columns: {
-        id: import("drizzle-orm/mysql-core").MySqlColumn<{
-            name: "id";
+        createdAt: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "created_at";
             tableName: "bids";
-            dataType: "string";
-            columnType: "MySqlVarChar";
-            data: string;
+            dataType: "date";
+            columnType: "MySqlDateTime";
+            data: Date;
             driverParam: string | number;
             notNull: true;
             hasDefault: true;
-            isPrimaryKey: true;
+            isPrimaryKey: false;
             isAutoincrement: false;
             hasRuntimeDefault: true;
-            enumValues: [string, ...string[]];
+            enumValues: undefined;
             baseColumn: never;
             identity: undefined;
             generated: undefined;
@@ -189,19 +208,19 @@ export declare const bids: import("drizzle-orm/mysql-core").MySqlTableWithColumn
             identity: undefined;
             generated: undefined;
         }, {}, {}>;
-        createdAt: import("drizzle-orm/mysql-core").MySqlColumn<{
-            name: "created_at";
+        id: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "id";
             tableName: "bids";
-            dataType: "date";
-            columnType: "MySqlDateTime";
-            data: Date;
+            dataType: "string";
+            columnType: "MySqlVarChar";
+            data: string;
             driverParam: string | number;
             notNull: true;
             hasDefault: true;
-            isPrimaryKey: false;
+            isPrimaryKey: true;
             isAutoincrement: false;
             hasRuntimeDefault: true;
-            enumValues: undefined;
+            enumValues: [string, ...string[]];
             baseColumn: never;
             identity: undefined;
             generated: undefined;

@@ -11,6 +11,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var ElectrsClientService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ElectrsClientService = void 0;
+exports.parseTxIo = parseTxIo;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const FETCH_TIMEOUT_MS = 15_000;
@@ -86,6 +87,56 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
         }
         return 'exists';
     }
+    async getSpendingTx(txid, vout) {
+        const body = await this.getJson(`/tx/${txid}/outspend/${vout}`, `outspend ${txid}:${vout}`);
+        if (body === 'unknown' || body === 'not-found')
+            return 'unknown';
+        const b = body;
+        if (b.spent === false)
+            return { spent: false };
+        if (b.spent === true && typeof b.txid === 'string' && /^[0-9a-f]{64}$/.test(b.txid)) {
+            return { spent: true, txid: b.txid };
+        }
+        this.logger.warn(`electrs outspend unexpected shape for ${txid}:${vout}: ${JSON.stringify(body)}`);
+        return 'unknown';
+    }
+    async getTxIo(txid) {
+        const body = await this.getJson(`/tx/${txid}`, `/tx ${txid}`);
+        if (body === 'unknown' || body === 'not-found')
+            return body;
+        const parsed = parseTxIo(body);
+        if (!parsed) {
+            this.logger.warn(`electrs /tx unexpected shape for ${txid}`);
+            return 'unknown';
+        }
+        return parsed;
+    }
+    async getJson(path, label) {
+        let res;
+        try {
+            res = await fetch(`${this.baseUrl}${path}`, {
+                headers: { Accept: 'application/json' },
+                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            });
+        }
+        catch (err) {
+            this.logger.warn(`electrs ${label} fetch failed: ${err instanceof Error ? err.message : err}`);
+            return 'unknown';
+        }
+        if (res.status === 404)
+            return 'not-found';
+        if (!res.ok) {
+            this.logger.warn(`electrs ${label} returned ${res.status}`);
+            return 'unknown';
+        }
+        try {
+            return await res.json();
+        }
+        catch (err) {
+            this.logger.warn(`electrs ${label} malformed JSON: ${err instanceof Error ? err.message : err}`);
+            return 'unknown';
+        }
+    }
     async isOutpointSpent(txid, vout) {
         return (await this.getOutpointStatus(txid, vout)) === 'spent';
     }
@@ -130,6 +181,40 @@ exports.ElectrsClientService = ElectrsClientService = ElectrsClientService_1 = _
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [config_1.ConfigService])
 ], ElectrsClientService);
+function parseTxIo(body) {
+    if (typeof body !== 'object' || body === null)
+        return null;
+    const b = body;
+    if (typeof b.txid !== 'string' || !Array.isArray(b.vin) || !Array.isArray(b.vout))
+        return null;
+    const vin = [];
+    for (const raw of b.vin) {
+        const i = raw;
+        if (typeof i?.txid !== 'string' || typeof i.vout !== 'number' || typeof i.prevout?.value !== 'number')
+            return null;
+        vin.push({ txid: i.txid, vout: i.vout, prevoutValue: i.prevout.value });
+    }
+    const vout = [];
+    for (const raw of b.vout) {
+        const o = raw;
+        if (typeof o?.scriptpubkey !== 'string' || typeof o.value !== 'number')
+            return null;
+        const address = typeof o.scriptpubkey_address === 'string' ? o.scriptpubkey_address : null;
+        vout.push({ scriptpubkey: o.scriptpubkey, address, value: o.value });
+    }
+    const status = b.status;
+    let confirmation;
+    if (status?.confirmed === false) {
+        confirmation = null;
+    }
+    else if (status?.confirmed === true && typeof status.block_height === 'number' && typeof status.block_time === 'number') {
+        confirmation = { blockHeight: status.block_height, blockTime: status.block_time };
+    }
+    else {
+        return null;
+    }
+    return { txid: b.txid, vin, vout, confirmation };
+}
 function hexToBytes(h) {
     if (h.length % 2 !== 0)
         throw new Error('odd-length hex');

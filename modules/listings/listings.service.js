@@ -19,6 +19,8 @@ const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const marketplace_errors_1 = require("../shared/marketplace-errors");
 const pagination_1 = require("../shared/pagination");
 const listings_1 = require("../shared/drizzle/schema/listings");
+const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
+const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const ord_client_service_1 = require("../sync/ord-client.service");
 let ListingsService = ListingsService_1 = class ListingsService {
     constructor(drizzle, ordClient) {
@@ -111,32 +113,44 @@ let ListingsService = ListingsService_1 = class ListingsService {
             signedAt: insertedSignedAt,
             signature: '',
         };
-        await this.drizzle.db
-            .insert(listings_1.listings)
-            .values({
-            catNumber: row.catNumber,
-            catsOnUtxo: row.cats,
-            headlineCatNumber: row.catNumber,
-            network: row.network,
-            askSats: row.askSats,
-            payTo: row.payTo,
-            catTxid: row.catTxid,
-            catVout: row.catVout,
-            ordinalsAddress: row.ordinalsAddress,
-            signedAt: row.signedAt,
-            signature: row.signature,
-        })
-            .onDuplicateKeyUpdate({
-            set: {
+        await this.drizzle.db.transaction(async (tx) => {
+            const replaced = await tx
+                .select()
+                .from(listings_1.listings)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(listings_1.listings.network, dto.network), (0, drizzle_orm_1.eq)(listings_1.listings.catTxid, dto.catTxid), (0, drizzle_orm_1.eq)(listings_1.listings.catVout, dto.catVout)))
+                .for('update');
+            if (replaced.length > 0) {
+                await tx
+                    .insert(orderbook_archive_1.listingsArchive)
+                    .values(replaced.map((r) => toListingArchiveRow(r, orderbook_closure_1.SUPERSEDED)));
+            }
+            await tx
+                .insert(listings_1.listings)
+                .values({
                 catNumber: row.catNumber,
                 catsOnUtxo: row.cats,
                 headlineCatNumber: row.catNumber,
+                network: row.network,
                 askSats: row.askSats,
                 payTo: row.payTo,
+                catTxid: row.catTxid,
+                catVout: row.catVout,
                 ordinalsAddress: row.ordinalsAddress,
                 signedAt: row.signedAt,
                 signature: row.signature,
-            },
+            })
+                .onDuplicateKeyUpdate({
+                set: {
+                    catNumber: row.catNumber,
+                    catsOnUtxo: row.cats,
+                    headlineCatNumber: row.catNumber,
+                    askSats: row.askSats,
+                    payTo: row.payTo,
+                    ordinalsAddress: row.ordinalsAddress,
+                    signedAt: row.signedAt,
+                    signature: row.signature,
+                },
+            });
         });
         const persisted = await this.findByOutpoint(dto.network, dto.catTxid, dto.catVout);
         if (!persisted) {
@@ -185,10 +199,10 @@ let ListingsService = ListingsService_1 = class ListingsService {
             items: rows.map((r) => this.rowToDto(r)),
         };
     }
-    async deleteByCatNumber(catNumber) {
-        await this.drizzle.db.delete(listings_1.listings).where((0, drizzle_orm_1.eq)(listings_1.listings.catNumber, catNumber));
+    async archiveByCatNumber(catNumber, closure) {
+        return this.archiveWhere((0, drizzle_orm_1.eq)(listings_1.listings.catNumber, catNumber), closure);
     }
-    async deleteByCatNumberIfOwnedBy(catNumber, ordinalsAddress) {
+    async cancelByCatNumberIfOwnedBy(catNumber, ordinalsAddress) {
         const [existing] = await this.drizzle.db
             .select({ id: listings_1.listings.id, ordinalsAddress: listings_1.listings.ordinalsAddress })
             .from(listings_1.listings)
@@ -198,13 +212,34 @@ let ListingsService = ListingsService_1 = class ListingsService {
             return false;
         if (existing.ordinalsAddress !== ordinalsAddress)
             return false;
-        await this.drizzle.db.delete(listings_1.listings).where((0, drizzle_orm_1.eq)(listings_1.listings.id, existing.id));
-        return true;
+        return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(listings_1.listings.id, existing.id), (0, drizzle_orm_1.eq)(listings_1.listings.ordinalsAddress, ordinalsAddress)), orderbook_closure_1.CANCELLED);
     }
-    async deleteByIdIfUnchanged(id, signedAt) {
+    async archiveByIdIfUnchanged(id, signedAt, closure) {
+        return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(listings_1.listings.id, id), (0, drizzle_orm_1.eq)(listings_1.listings.signedAt, signedAt)), closure);
+    }
+    async archiveWhere(where, closure) {
+        return this.drizzle.db.transaction(async (tx) => {
+            const rows = await tx.select().from(listings_1.listings).where(where).for('update');
+            if (rows.length === 0)
+                return false;
+            await tx.insert(orderbook_archive_1.listingsArchive).values(rows.map((r) => toListingArchiveRow(r, closure)));
+            await tx.delete(listings_1.listings).where((0, drizzle_orm_1.inArray)(listings_1.listings.id, rows.map((r) => r.id)));
+            return true;
+        });
+    }
+    async unconfirmedSettleTxids(limit) {
+        const rows = await this.drizzle.db
+            .selectDistinct({ txid: orderbook_archive_1.listingsArchive.settleTxid })
+            .from(orderbook_archive_1.listingsArchive)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.isNotNull)(orderbook_archive_1.listingsArchive.settleTxid), (0, drizzle_orm_1.isNull)(orderbook_archive_1.listingsArchive.settleBlockHeight)))
+            .limit(limit);
+        return rows.flatMap((r) => (r.txid === null ? [] : [r.txid]));
+    }
+    async recordSettleBlock(txid, block) {
         await this.drizzle.db
-            .delete(listings_1.listings)
-            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(listings_1.listings.id, id), (0, drizzle_orm_1.eq)(listings_1.listings.signedAt, signedAt)));
+            .update(orderbook_archive_1.listingsArchive)
+            .set({ settleBlockHeight: block.height, settleBlockTime: block.time })
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(orderbook_archive_1.listingsArchive.settleTxid, txid), (0, drizzle_orm_1.isNull)(orderbook_archive_1.listingsArchive.settleBlockHeight)));
     }
     rowToDto(row) {
         return {
@@ -229,4 +264,13 @@ exports.ListingsService = ListingsService = ListingsService_1 = __decorate([
     __metadata("design:paramtypes", [drizzle_service_1.DrizzleService,
         ord_client_service_1.OrdClientService])
 ], ListingsService);
+function toListingArchiveRow(row, closure) {
+    const { id, ...rest } = row;
+    return {
+        ...rest,
+        listingId: id,
+        openedAt: new Date(row.signedAt * 1000),
+        ...(0, orderbook_closure_1.closureColumnValues)(closure),
+    };
+}
 //# sourceMappingURL=listings.service.js.map

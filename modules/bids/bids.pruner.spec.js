@@ -1,5 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const base_1 = require("@scure/base");
+const btc = require("@scure/btc-signer");
 const testing_1 = require("ordpool-sdk/testing");
 const bids_pruner_1 = require("./bids.pruner");
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
@@ -36,7 +38,29 @@ function stubPsbt(buyerFundingTxids) {
         buyerFunding: buyerFundingTxids.map((txid, i) => ({ txid, vout: i, value: 50_000 })),
     }).base64;
 }
-function createElectrsMock(status = {}) {
+const SETTLE_TXID = 'dd'.repeat(32);
+const SETTLE_BLOCK = { blockHeight: 900_003, blockTime: 1_795_001_200 };
+function ioOf(psbt) {
+    const tx = btc.Transaction.fromPSBT(base_1.base64.decode(psbt), { allowUnknowInput: true, allowUnknowOutput: true });
+    const vin = Array.from({ length: tx.inputsLength }, (_, i) => {
+        const inp = tx.getInput(i);
+        return { txid: base_1.hex.encode(inp.txid ?? new Uint8Array()), vout: inp.index ?? 0, prevoutValue: Number(inp.witnessUtxo?.amount ?? 0n) };
+    });
+    const vout = Array.from({ length: tx.outputsLength }, (_, i) => {
+        const out = tx.getOutput(i);
+        return { scriptpubkey: base_1.hex.encode(out.script ?? new Uint8Array()), address: null, value: Number(out.amount ?? 0n) };
+    });
+    return { txid: SETTLE_TXID, vin, vout, confirmation: SETTLE_BLOCK };
+}
+function foreignMove() {
+    return {
+        txid: SETTLE_TXID,
+        vin: [{ txid: REAL_TXID, vout: 0, prevoutValue: 546 }],
+        vout: [{ scriptpubkey: '5120' + '11'.repeat(32), address: 'bc1p-elsewhere', value: 546 }],
+        confirmation: SETTLE_BLOCK,
+    };
+}
+function createElectrsMock(status = {}, catSpend = { spending: { spent: true, txid: SETTLE_TXID }, io: foreignMove() }) {
     const resolve = (txid) => status[txid] ?? 'unspent';
     return {
         getOutpointStatus: jest.fn().mockImplementation((txid, _vout) => {
@@ -45,8 +69,18 @@ function createElectrsMock(status = {}) {
         isOutpointSpent: jest.fn().mockImplementation((txid, _vout) => {
             return Promise.resolve(resolve(txid) === 'spent');
         }),
+        getSpendingTx: jest.fn().mockResolvedValue(catSpend.spending),
+        getTxIo: jest.fn().mockResolvedValue(catSpend.io),
     };
 }
+function createBidsSvc() {
+    return {
+        archiveIfUnchanged: jest.fn().mockResolvedValue(true),
+        unconfirmedSettleTxids: jest.fn().mockResolvedValue([]),
+        recordSettleBlock: jest.fn(),
+    };
+}
+const archived = (svc) => svc.archiveIfUnchanged.mock.calls.map(([id, , closure]) => [id, closure.reason]);
 describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
     beforeEach(() => {
         stubPsbt([FUND_TXID_LIVE]);
@@ -58,107 +92,157 @@ describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
         const drizzle = drizzleWithRows([]);
         const ord = { getCatsAtOutput: jest.fn() };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn() };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
         expect(ord.getCatsAtOutput).not.toHaveBeenCalled();
         expect(electrs.getOutpointStatus).not.toHaveBeenCalled();
-        expect(bidsSvc.deleteByOutpointAndBuyer).not.toHaveBeenCalled();
+        expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
     });
     it('keeps a bid whose UTXO still carries the signed cats bundle AND all buyer inputs are live', async () => {
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn() };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).not.toHaveBeenCalled();
+        expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
         expect(ord.getCatsAtOutput).toHaveBeenCalledTimes(1);
         expect(electrs.getOutpointStatus).toHaveBeenCalledTimes(1);
     });
-    it('drops on seller-side when the UTXO no longer holds cats, e.g. after a sale (skips buyer-side check)', async () => {
+    it('archives as `spent` with the settle tx and block when the UTXO no longer holds cats after a foreign move (skips buyer-side check)', async () => {
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledWith('mainnet', REAL_TXID, 0, BUYER_A);
+        expect(electrs.getSpendingTx).toHaveBeenCalledWith(REAL_TXID, 0);
+        expect(bidsSvc.archiveIfUnchanged).toHaveBeenCalledWith('uuid-x', rowPsbt, {
+            reason: 'spent',
+            settleTxid: SETTLE_TXID,
+            saleSats: null,
+            settleBlock: { height: 900_003, time: 1_795_001_200 },
+        });
         expect(electrs.getOutpointStatus).not.toHaveBeenCalled();
     });
-    it('drops on seller-side when the live cats bundle differs from the signed one', async () => {
+    it('archives as `sold` with the bid as price when the cat UTXO was spent by exactly this PSBT', async () => {
+        const drizzle = drizzleWithRows([row({ id: 'bid-sold', bidSats: 21_000 })]);
+        const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
+        const electrs = createElectrsMock({}, { spending: { spent: true, txid: SETTLE_TXID }, io: ioOf(rowPsbt) });
+        const bidsSvc = createBidsSvc();
+        const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
+        await pruner.runPrune();
+        expect(bidsSvc.archiveIfUnchanged).toHaveBeenCalledWith('bid-sold', rowPsbt, {
+            reason: 'sold',
+            settleTxid: SETTLE_TXID,
+            saleSats: 21_000,
+            settleBlock: { height: 900_003, time: 1_795_001_200 },
+        });
+    });
+    it('archives the accepted bid as `sold` and a competing bid on the same UTXO as `spent`', async () => {
+        const acceptedPsbt = rowPsbt;
+        stubPsbt([FUND_TXID_SPENT]);
+        const competingPsbt = rowPsbt;
+        const drizzle = drizzleWithRows([
+            row({ id: 'accepted', psbtBase64: acceptedPsbt, buyerOrdinalsAddress: BUYER_A }),
+            row({ id: 'competing', psbtBase64: competingPsbt, buyerOrdinalsAddress: BUYER_B }),
+        ]);
+        const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
+        const electrs = createElectrsMock({}, { spending: { spent: true, txid: SETTLE_TXID }, io: ioOf(acceptedPsbt) });
+        const bidsSvc = createBidsSvc();
+        const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
+        await pruner.runPrune();
+        expect(archived(bidsSvc)).toEqual([['accepted', 'sold'], ['competing', 'spent']]);
+        expect(electrs.getSpendingTx).toHaveBeenCalledTimes(1);
+    });
+    it('leaves the bids on a spent UTXO open when electrs cannot say how it was spent (retry next tick)', async () => {
+        const drizzle = drizzleWithRows([row()]);
+        const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
+        const electrs = createElectrsMock({}, { spending: 'unknown' });
+        const bidsSvc = createBidsSvc();
+        const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
+        await pruner.runPrune();
+        expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+    });
+    it('archives as `cats-drift` when the live cats bundle differs from the signed one', async () => {
         const drizzle = drizzleWithRows([row({ catsOnUtxo: [42] })]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42, 99]) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledTimes(1);
+        expect(archived(bidsSvc)).toEqual([['uuid-x', 'cats-drift']]);
         expect(electrs.getOutpointStatus).not.toHaveBeenCalled();
     });
-    it('does NOT drop a bid when the ord lookup errors (transient — retry next tick)', async () => {
+    it('does NOT close a bid when the ord lookup errors (transient — retry next tick)', async () => {
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockRejectedValue(new Error('ord flake')) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn() };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).not.toHaveBeenCalled();
+        expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
     });
 });
 describe('BidsPruner.runPrune — buyer-side (funding UTXO liveness)', () => {
     afterEach(() => {
         jest.restoreAllMocks();
     });
-    it('drops a bid whose buyer funding UTXO has been spent elsewhere', async () => {
+    it('archives as `funding-spent` a bid whose buyer funding UTXO has been spent elsewhere', async () => {
         stubPsbt([FUND_TXID_SPENT]);
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
         const electrs = createElectrsMock({ [FUND_TXID_SPENT]: 'spent' });
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledWith('mainnet', REAL_TXID, 0, BUYER_A);
+        expect(bidsSvc.archiveIfUnchanged).toHaveBeenCalledWith('uuid-x', rowPsbt, {
+            reason: 'funding-spent',
+            settleTxid: null,
+            saleSats: null,
+            settleBlock: null,
+        });
     });
-    it('drops a bid where ANY of multiple buyer funding UTXOs is spent (all-live gate)', async () => {
+    it('closes a bid where ANY of multiple buyer funding UTXOs is spent (all-live gate)', async () => {
         stubPsbt([FUND_TXID_LIVE, FUND_TXID_SPENT, FUND_TXID_LIVE]);
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
         const electrs = createElectrsMock({ [FUND_TXID_SPENT]: 'spent' });
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledTimes(1);
+        expect(archived(bidsSvc)).toEqual([['uuid-x', 'funding-spent']]);
     });
     it('keeps a bid when all buyer funding UTXOs are still live', async () => {
         stubPsbt([FUND_TXID_LIVE, FUND_TXID_LIVE]);
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn() };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).not.toHaveBeenCalled();
+        expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
         expect(electrs.getOutpointStatus.mock.calls).toEqual([[FUND_TXID_LIVE, 0], [FUND_TXID_LIVE, 1]]);
     });
-    it('drops a bid whose PSBT no longer parses (corrupt row)', async () => {
+    it('archives as `invalid-psbt` a bid whose PSBT no longer parses (corrupt row)', async () => {
         const drizzle = drizzleWithRows([row({ psbtBase64: 'AAECAw==' })]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledTimes(1);
+        expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
     });
     it('electrs flake keeps the bid (fail-safe: unknown → live, no destructive drop on transient error)', async () => {
         stubPsbt([FUND_TXID_LIVE]);
         const drizzle = drizzleWithRows([row()]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
         const electrs = createElectrsMock({ [FUND_TXID_LIVE]: 'unknown' });
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn() };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).not.toHaveBeenCalled();
+        expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
     });
 });
 describe('BidsPruner.runPrune — batching + re-entrancy', () => {
@@ -175,13 +259,13 @@ describe('BidsPruner.runPrune — batching + re-entrancy', () => {
         ]);
         const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
         expect(ord.getCatsAtOutput).toHaveBeenCalledTimes(1);
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledTimes(2);
+        expect(archived(bidsSvc)).toEqual([['a', 'spent'], ['b', 'spent']]);
     });
-    it('processes multiple UTXOs independently — a stale one is dropped without hurting the live one', async () => {
+    it('processes multiple UTXOs independently — a stale one is closed without hurting the live one', async () => {
         const OTHER_TXID = 'cc'.repeat(32);
         const drizzle = drizzleWithRows([
             row({ id: 'a', catTxid: REAL_TXID }),
@@ -193,11 +277,11 @@ describe('BidsPruner.runPrune — batching + re-entrancy', () => {
                 .mockResolvedValueOnce(null),
         };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn().mockResolvedValue(undefined) };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         await pruner.runPrune();
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledTimes(1);
-        expect(bidsSvc.deleteByOutpointAndBuyer).toHaveBeenCalledWith('mainnet', OTHER_TXID, 0, BUYER_A);
+        expect(archived(bidsSvc)).toEqual([['b', 'spent']]);
+        expect(electrs.getSpendingTx).toHaveBeenCalledWith(OTHER_TXID, 0);
     });
     it('is re-entrancy safe — a second runPrune call while the first is still active is a no-op', async () => {
         let releaseFirst;
@@ -208,10 +292,11 @@ describe('BidsPruner.runPrune — batching + re-entrancy', () => {
         const drizzle = { db: { select: jest.fn().mockReturnValue({ from: fromMock }) } };
         const ord = { getCatsAtOutput: jest.fn() };
         const electrs = createElectrsMock();
-        const bidsSvc = { deleteByOutpointAndBuyer: jest.fn() };
+        const bidsSvc = createBidsSvc();
         const pruner = new bids_pruner_1.BidsPruner(drizzle, ord, electrs, bidsSvc);
         const inflight = pruner.runPrune();
         await pruner.runPrune();
+        await new Promise((r) => setImmediate(r));
         expect(fromMock).toHaveBeenCalledTimes(1);
         releaseFirst([]);
         await inflight;

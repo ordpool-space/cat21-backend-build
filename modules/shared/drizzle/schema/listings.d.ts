@@ -1,20 +1,40 @@
+export declare function listingColumns(): {
+    network: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"network", [string, ...string[]], 16>>;
+    catNumber: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlIntBuilderInitial<"cat_number">>;
+    catsOnUtxo: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlCustomColumnBuilder<{
+        name: "cats_on_utxo";
+        dataType: "custom";
+        columnType: "MySqlCustomColumn";
+        data: number[];
+        driverParam: string;
+        enumValues: undefined;
+    }>>;
+    headlineCatNumber: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlIntBuilderInitial<"headline_cat_number">>;
+    askSats: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlBigInt53BuilderInitial<"ask_sats">>;
+    payTo: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"pay_to", [string, ...string[]], 128>>;
+    catTxid: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"cat_txid", [string, ...string[]], 64>>;
+    catVout: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlIntBuilderInitial<"cat_vout">>;
+    ordinalsAddress: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"ordinals_address", [string, ...string[]], 128>>;
+    signedAt: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlBigInt53BuilderInitial<"signed_at">>;
+    signature: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"signature", [string, ...string[]], 512>>;
+};
 export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
     name: "listings";
     schema: undefined;
     columns: {
-        id: import("drizzle-orm/mysql-core").MySqlColumn<{
-            name: "id";
+        createdAt: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "created_at";
             tableName: "listings";
-            dataType: "string";
-            columnType: "MySqlVarChar";
-            data: string;
+            dataType: "date";
+            columnType: "MySqlDateTime";
+            data: Date;
             driverParam: string | number;
             notNull: true;
             hasDefault: true;
-            isPrimaryKey: true;
+            isPrimaryKey: false;
             isAutoincrement: false;
             hasRuntimeDefault: true;
-            enumValues: [string, ...string[]];
+            enumValues: undefined;
             baseColumn: never;
             identity: undefined;
             generated: undefined;
@@ -206,19 +226,19 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
             identity: undefined;
             generated: undefined;
         }, {}, {}>;
-        createdAt: import("drizzle-orm/mysql-core").MySqlColumn<{
-            name: "created_at";
+        id: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "id";
             tableName: "listings";
-            dataType: "date";
-            columnType: "MySqlDateTime";
-            data: Date;
+            dataType: "string";
+            columnType: "MySqlVarChar";
+            data: string;
             driverParam: string | number;
             notNull: true;
             hasDefault: true;
-            isPrimaryKey: false;
+            isPrimaryKey: true;
             isAutoincrement: false;
             hasRuntimeDefault: true;
-            enumValues: undefined;
+            enumValues: [string, ...string[]];
             baseColumn: never;
             identity: undefined;
             generated: undefined;

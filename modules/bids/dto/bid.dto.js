@@ -71,7 +71,7 @@ __decorate([
     __metadata("design:type", String)
 ], BidDto.prototype, "psbtBase64", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'ISO-8601 UTC timestamp when the bid was posted.', example: '2026-07-22T10:15:30.123Z' }),
+    (0, swagger_1.ApiProperty)({ description: 'ISO-8601 UTC timestamp when the bid was posted; a re-bid by the same buyer on the same UTXO resets it.', example: '2026-07-22T10:15:30.123Z' }),
     __metadata("design:type", String)
 ], BidDto.prototype, "createdAt", void 0);
 class PaginatedBidsDto {

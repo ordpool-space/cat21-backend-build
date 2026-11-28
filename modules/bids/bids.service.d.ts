@@ -1,5 +1,6 @@
 import { BackendNetworkString } from '../shared/backend-network';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
+import { OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidDto, PaginatedBidsDto } from './dto/bid.dto';
@@ -18,6 +19,13 @@ export declare class BidsService {
     findByOutpoint(network: string, catTxid: string, catVout: number): Promise<BidDto[]>;
     findByOutpointAndBuyer(network: string, catTxid: string, catVout: number, buyerOrdinalsAddress: string): Promise<BidDto | null>;
     findPaginated(itemsPerPage: number, currentPage: number): Promise<PaginatedBidsDto>;
-    deleteByOutpointAndBuyer(network: string, catTxid: string, catVout: number, buyerOrdinalsAddress: string): Promise<void>;
+    cancelByOutpointAndBuyer(network: string, catTxid: string, catVout: number, buyerOrdinalsAddress: string): Promise<boolean>;
+    archiveIfUnchanged(id: string, psbtBase64: string, closure: OrderbookClosure): Promise<boolean>;
+    private archiveWhere;
+    unconfirmedSettleTxids(limit: number): Promise<string[]>;
+    recordSettleBlock(txid: string, block: {
+        height: number;
+        time: number;
+    }): Promise<void>;
     private rowToDto;
 }

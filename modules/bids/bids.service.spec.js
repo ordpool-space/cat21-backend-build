@@ -5,6 +5,8 @@ const btc = require("@scure/btc-signer");
 const testing_1 = require("ordpool-sdk/testing");
 const mysql_core_1 = require("drizzle-orm/mysql-core");
 const bids_1 = require("../shared/drizzle/schema/bids");
+const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
+const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const bids_service_1 = require("./bids.service");
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 const OTHER_TXID = 'ff'.repeat(32);
@@ -66,8 +68,10 @@ function createDrizzleMock(overrides = {}) {
         values: jest.fn().mockReturnThis(),
         onDuplicateKeyUpdate: jest.fn().mockResolvedValue(undefined),
         delete: jest.fn().mockReturnThis(),
+        for: jest.fn().mockResolvedValue([]),
         ...overrides,
     };
+    chain.transaction = jest.fn((cb) => cb(chain));
     return { db: chain };
 }
 function createOrdMock(opts = {}) {
@@ -309,6 +313,32 @@ describe('BidsService.create — happy path + upsert', () => {
         expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ psbtBase64: VALID_PSBT, bidSats: BID_SATS }));
         expect(drizzle.db.onDuplicateKeyUpdate).toHaveBeenCalled();
     });
+    it('archives the bid a re-bid replaces as `superseded`, opened at its createdAt, and opens the new version now', async () => {
+        const openedAt = new Date('2026-11-01T10:00:00.000Z');
+        const replaced = persistedRow({ id: 'bid-old', bidSats: BID_SATS - 1_000, createdAt: openedAt });
+        const drizzle = createDrizzleMock({
+            for: jest.fn().mockResolvedValue([replaced]),
+            limit: jest.fn().mockResolvedValue([persistedRow()]),
+        });
+        const service = new bids_service_1.BidsService(drizzle, createOrdMock(), createElectrsMock());
+        await service.create(validDto());
+        expect(drizzle.db.insert.mock.calls.map(([table]) => table)).toEqual([orderbook_archive_1.bidsArchive, bids_1.bids]);
+        const { id: _replacedId, ...replacedColumns } = replaced;
+        expect(drizzle.db.values.mock.calls[0][0]).toEqual([
+            {
+                ...replacedColumns,
+                bidId: 'bid-old',
+                openedAt,
+                closeReason: 'superseded',
+                settleTxid: null,
+                saleSats: null,
+                settleBlockHeight: null,
+                settleBlockTime: null,
+            },
+        ]);
+        const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[0][0];
+        expect(update.set.createdAt.getTime()).toBeGreaterThan(openedAt.getTime());
+    });
     it('accepts a cat that sits on a non-zero output, validating against that outpoint', async () => {
         const ord = createOrdMock();
         const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow({ catVout: 1 })]) });
@@ -367,22 +397,60 @@ describe('BidsService.findPaginated — bounds', () => {
         await expect(service().findPaginated(25, 0)).rejects.toBeInstanceOf(common_1.BadRequestException);
     });
 });
-describe('BidsService.deleteByOutpointAndBuyer', () => {
-    it('deletes from bids filtering on ALL FOUR unique-key fields, buyer included', async () => {
+describe('BidsService.cancelByOutpointAndBuyer', () => {
+    it('locks the bid filtering on ALL FOUR unique-key fields, buyer included, and archives it as `cancelled`', async () => {
         let capturedWhere;
-        const where = jest.fn((cond) => {
-            capturedWhere = cond;
-            return Promise.resolve(undefined);
-        });
         const drizzle = createDrizzleMock({
-            delete: jest.fn().mockReturnValue({ where }),
+            for: jest.fn().mockResolvedValue([persistedRow({ id: 'bid-1' })]),
+            delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+        });
+        drizzle.db.where = jest.fn((cond) => {
+            capturedWhere = cond;
+            return drizzle.db;
         });
         const service = new bids_service_1.BidsService(drizzle, createOrdMock(), createElectrsMock());
-        await service.deleteByOutpointAndBuyer('mainnet', REAL_TXID, 0, BUYER_ORD_ADDR);
-        expect(drizzle.db.delete).toHaveBeenCalledWith(bids_1.bids);
+        expect(await service.cancelByOutpointAndBuyer('mainnet', REAL_TXID, 0, BUYER_ORD_ADDR)).toBe(true);
         expect(capturedWhere).toBeDefined();
         const { params } = new mysql_core_1.MySqlDialect().sqlToQuery(capturedWhere);
         expect(params).toEqual(['mainnet', REAL_TXID, 0, BUYER_ORD_ADDR]);
+        expect(drizzle.db.insert).toHaveBeenCalledWith(orderbook_archive_1.bidsArchive);
+        expect(drizzle.db.values.mock.calls[0][0]).toEqual([expect.objectContaining({ bidId: 'bid-1', closeReason: 'cancelled' })]);
+        expect(drizzle.db.delete).toHaveBeenCalledWith(bids_1.bids);
+    });
+});
+describe('BidsService.archiveIfUnchanged (pruner close)', () => {
+    it('locks the bid by id AND the PSBT the pruner read, then archives it with the closure', async () => {
+        let capturedWhere;
+        const drizzle = createDrizzleMock({
+            for: jest.fn().mockResolvedValue([persistedRow({ id: 'bid-1' })]),
+            delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+        });
+        drizzle.db.where = jest.fn((cond) => {
+            capturedWhere = cond;
+            return drizzle.db;
+        });
+        const service = new bids_service_1.BidsService(drizzle, createOrdMock(), createElectrsMock());
+        const settleTxid = 'cd'.repeat(32);
+        const closure = { reason: 'sold', settleTxid, saleSats: BID_SATS, settleBlock: { height: 900_002, time: 1_795_000_600 } };
+        expect(await service.archiveIfUnchanged('bid-1', VALID_PSBT, closure)).toBe(true);
+        expect(new mysql_core_1.MySqlDialect().sqlToQuery(capturedWhere).params).toEqual(['bid-1', VALID_PSBT]);
+        expect(drizzle.db.values.mock.calls[0][0]).toEqual([
+            expect.objectContaining({
+                bidId: 'bid-1',
+                closeReason: 'sold',
+                settleTxid,
+                saleSats: BID_SATS,
+                settleBlockHeight: 900_002,
+                settleBlockTime: 1_795_000_600,
+            }),
+        ]);
+    });
+    it('closes nothing when the buyer re-bid since the snapshot (PSBT replaced)', async () => {
+        const drizzle = createDrizzleMock();
+        const service = new bids_service_1.BidsService(drizzle, createOrdMock(), createElectrsMock());
+        expect(await service.archiveIfUnchanged('bid-1', VALID_PSBT, orderbook_closure_1.CANCELLED)).toBe(false);
+        expect(drizzle.db.insert).not.toHaveBeenCalled();
+        expect(drizzle.db.delete).not.toHaveBeenCalled();
     });
 });
 function paginatedDrizzle(rows, total) {

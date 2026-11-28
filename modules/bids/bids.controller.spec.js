@@ -10,7 +10,7 @@ describe('BidsController (unit)', () => {
             network: 'mainnet',
             findByOutpoint: jest.fn(),
             findPaginated: jest.fn(),
-            deleteByOutpointAndBuyer: jest.fn(),
+            cancelByOutpointAndBuyer: jest.fn(),
             ...overrides,
         };
         const controller = new bids_controller_1.BidsController(svc);
@@ -48,12 +48,12 @@ describe('BidsController (unit)', () => {
             }
             expect(thrown).toBeInstanceOf(common_1.UnauthorizedException);
             expect(thrown.getResponse()).toMatchObject({ code: 'session-address-mismatch' });
-            expect(svc.deleteByOutpointAndBuyer).not.toHaveBeenCalled();
+            expect(svc.cancelByOutpointAndBuyer).not.toHaveBeenCalled();
         });
-        it('deletes with the unique-key fields and sets no-store when the session address matches ?buyer=', async () => {
+        it('withdraws with the unique-key fields and sets no-store when the session address matches ?buyer=', async () => {
             const { controller, svc, reply } = make();
             await controller.delete(CAT_TXID, 0, BUYER, BUYER, reply);
-            expect(svc.deleteByOutpointAndBuyer).toHaveBeenCalledWith('mainnet', CAT_TXID, 0, BUYER);
+            expect(svc.cancelByOutpointAndBuyer).toHaveBeenCalledWith('mainnet', CAT_TXID, 0, BUYER);
             expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
         });
     });

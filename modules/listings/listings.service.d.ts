@@ -1,4 +1,5 @@
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
+import { OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
 import { OrdClientService } from '../sync/ord-client.service';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ListingDto, PaginatedListingsDto } from './dto/listing.dto';
@@ -12,8 +13,14 @@ export declare class ListingsService {
     findByCatNumber(catNumber: number): Promise<ListingDto | null>;
     findByOutpoint(network: string, catTxid: string, catVout: number): Promise<ListingDto | null>;
     findPaginated(itemsPerPage: number, currentPage: number): Promise<PaginatedListingsDto>;
-    deleteByCatNumber(catNumber: number): Promise<void>;
-    deleteByCatNumberIfOwnedBy(catNumber: number, ordinalsAddress: string): Promise<boolean>;
-    deleteByIdIfUnchanged(id: string, signedAt: number): Promise<void>;
+    archiveByCatNumber(catNumber: number, closure: OrderbookClosure): Promise<boolean>;
+    cancelByCatNumberIfOwnedBy(catNumber: number, ordinalsAddress: string): Promise<boolean>;
+    archiveByIdIfUnchanged(id: string, signedAt: number, closure: OrderbookClosure): Promise<boolean>;
+    private archiveWhere;
+    unconfirmedSettleTxids(limit: number): Promise<string[]>;
+    recordSettleBlock(txid: string, block: {
+        height: number;
+        time: number;
+    }): Promise<void>;
     private rowToDto;
 }

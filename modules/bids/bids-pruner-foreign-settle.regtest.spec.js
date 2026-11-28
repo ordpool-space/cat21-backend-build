@@ -5,6 +5,7 @@ const drizzle_orm_1 = require("drizzle-orm");
 const stack_1 = require("ordpool-sdk/e2e/stack");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const bids_1 = require("../shared/drizzle/schema/bids");
+const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
 const bids_pruner_1 = require("./bids.pruner");
@@ -61,6 +62,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     let drizzle;
     let ordClient;
     let pruner;
+    let electrsClient;
     let catNumber;
     let mintTxid;
     const bidNetwork = 'regtest';
@@ -70,7 +72,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
         drizzle = new drizzle_service_1.DrizzleService(configStub(DATABASE_URL));
         await drizzle.onModuleInit();
         ordClient = new ord_client_service_1.OrdClientService(configStub(ORD_API_URL));
-        const electrsClient = new electrs_client_service_1.ElectrsClientService(configStub(ELECTRS_API_URL));
+        electrsClient = new electrs_client_service_1.ElectrsClientService(configStub(ELECTRS_API_URL));
         const bidsService = new bids_service_1.BidsService(drizzle, ordClient, electrsClient);
         pruner = new bids_pruner_1.BidsPruner(drizzle, ordClient, electrsClient, bidsService);
         const funding = pickFundingUtxo(1_000_000);
@@ -104,6 +106,9 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
             await drizzle.db
                 .delete(bids_1.bids)
                 .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(bids_1.bids.catTxid, mintTxid), (0, drizzle_orm_1.eq)(bids_1.bids.catVout, 0)));
+            await drizzle.db
+                .delete(orderbook_archive_1.bidsArchive)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(orderbook_archive_1.bidsArchive.catTxid, mintTxid), (0, drizzle_orm_1.eq)(orderbook_archive_1.bidsArchive.catVout, 0)));
         }
         await drizzle?.onModuleDestroy();
     });
@@ -135,12 +140,23 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
         expect(moved.txid).toBe(moveTxid);
         expect(moved.vout).toBe(0);
         expect(moved.ordinalsAddress).toBe(buyerAddr);
+        await poll(async () => {
+            const io = await electrsClient.getTxIo(moveTxid);
+            return typeof io === 'object' && io.confirmation ? io : null;
+        }, `electrs to report ${moveTxid} confirmed`);
         await pruner.runPrune();
         const after = await drizzle.db
             .select()
             .from(bids_1.bids)
             .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(bids_1.bids.catTxid, mintTxid), (0, drizzle_orm_1.eq)(bids_1.bids.catVout, 0)));
         expect(after).toHaveLength(0);
+        const archived = await drizzle.db
+            .select()
+            .from(orderbook_archive_1.bidsArchive)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(orderbook_archive_1.bidsArchive.catTxid, mintTxid), (0, drizzle_orm_1.eq)(orderbook_archive_1.bidsArchive.catVout, 0)));
+        expect(archived).toHaveLength(1);
+        expect(archived[0]).toMatchObject({ closeReason: 'spent', settleTxid: moveTxid, saleSats: null, bidSats: 50_000 });
+        expect(archived[0].settleBlockHeight).toBe(bcliJson('getblock', bcliJson('getrawtransaction', moveTxid, 'true').blockhash).height);
     }, 300_000);
 });
 //# sourceMappingURL=bids-pruner-foreign-settle.regtest.spec.js.map

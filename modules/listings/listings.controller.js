@@ -51,7 +51,7 @@ let ListingsController = class ListingsController {
         return this.listings.findPaginated(itemsPerPage, currentPage);
     }
     async delete(catNumber, sessionAddress, reply) {
-        await this.listings.deleteByCatNumberIfOwnedBy(catNumber, sessionAddress);
+        await this.listings.cancelByCatNumberIfOwnedBy(catNumber, sessionAddress);
         reply.header('Cache-Control', NO_STORE);
     }
 };
@@ -150,12 +150,13 @@ __decorate([
     (0, common_1.UseGuards)(cat21_session_guard_1.Cat21SessionGuard, throttler_1.ThrottlerGuard),
     (0, throttler_1.Throttle)({ default: { limit: 30, ttl: 60_000 } }),
     (0, swagger_1.ApiOperation)({
-        summary: 'Delete a listing (seller unlists)',
-        description: 'Removes the listing for cat #catNumber iff the session token proves control of ' +
-            "the listing's `ordinalsAddress`. The pruner uses ListingsService directly and is " +
+        summary: 'Withdraw a listing (seller unlists)',
+        description: 'Removes the listing for cat #catNumber from the open orderbook iff the session token ' +
+            "proves control of the listing's `ordinalsAddress`; the row is kept in the orderbook " +
+            'archive as `cancelled`. The pruner uses ListingsService directly and is ' +
             "unaffected by this route's auth.",
     }),
-    (0, swagger_1.ApiNoContentResponse)({ description: 'Deleted (or already absent — a wrong-owner request also 204s without leaking whether the row existed).' }),
+    (0, swagger_1.ApiNoContentResponse)({ description: 'Withdrawn (or already absent — a wrong-owner request also 204s without leaking whether the row existed).' }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
     __param(1, (0, cat21_session_guard_1.Cat21SessionAddress)()),
     __param(2, (0, common_1.Res)({ passthrough: true })),

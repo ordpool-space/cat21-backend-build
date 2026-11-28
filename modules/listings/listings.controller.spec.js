@@ -6,7 +6,7 @@ describe('ListingsController (unit)', () => {
         const svc = {
             findByCatNumber: jest.fn(),
             findPaginated: jest.fn(),
-            deleteByCatNumberIfOwnedBy: jest.fn(),
+            cancelByCatNumberIfOwnedBy: jest.fn(),
             ...overrides,
         };
         const controller = new listings_controller_1.ListingsController(svc);
@@ -40,10 +40,10 @@ describe('ListingsController (unit)', () => {
         });
     });
     describe('delete (seller unlists)', () => {
-        it('runs the ownership-scoped delete with the session address and sets no-store', async () => {
-            const { controller, svc, reply } = make({ deleteByCatNumberIfOwnedBy: jest.fn().mockResolvedValue(true) });
+        it('runs the ownership-scoped withdraw with the session address and sets no-store', async () => {
+            const { controller, svc, reply } = make({ cancelByCatNumberIfOwnedBy: jest.fn().mockResolvedValue(true) });
             await controller.delete(42, 'bc1p-session-owner', reply);
-            expect(svc.deleteByCatNumberIfOwnedBy).toHaveBeenCalledWith(42, 'bc1p-session-owner');
+            expect(svc.cancelByCatNumberIfOwnedBy).toHaveBeenCalledWith(42, 'bc1p-session-owner');
             expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
         });
     });

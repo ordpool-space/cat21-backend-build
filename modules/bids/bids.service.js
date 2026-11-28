@@ -22,6 +22,8 @@ const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const marketplace_errors_1 = require("../shared/marketplace-errors");
 const pagination_1 = require("../shared/pagination");
 const bids_1 = require("../shared/drizzle/schema/bids");
+const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
+const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
 const MARKETPLACE_FLOOR_SATS = 1_000;
@@ -173,29 +175,40 @@ let BidsService = BidsService_1 = class BidsService {
             });
         }
         const catsSorted = [...new Set(dto.cats)].sort((a, b) => a - b);
-        await this.drizzle.db
-            .insert(bids_1.bids)
-            .values({
-            network: dto.network,
-            catTxid: dto.catTxid,
-            catVout: dto.catVout,
-            catsOnUtxo: catsSorted,
-            headlineCatNumber: dto.headlineCatNumber,
-            bidSats: dto.bidSats,
-            buyerOrdinalsAddress: dto.buyerOrdinalsAddress,
-            buyerPaymentAddress: dto.buyerPaymentAddress,
-            sellerPaymentAddress: dto.sellerPaymentAddress,
-            psbtBase64: dto.psbtBase64,
-        })
-            .onDuplicateKeyUpdate({
-            set: {
+        await this.drizzle.db.transaction(async (tx) => {
+            const replaced = await tx
+                .select()
+                .from(bids_1.bids)
+                .where((0, drizzle_orm_1.and)(...this.outpointPredicates(dto.network, dto.catTxid, dto.catVout), (0, drizzle_orm_1.eq)(bids_1.bids.buyerOrdinalsAddress, dto.buyerOrdinalsAddress)))
+                .for('update');
+            if (replaced.length > 0) {
+                await tx.insert(orderbook_archive_1.bidsArchive).values(replaced.map((r) => toBidArchiveRow(r, orderbook_closure_1.SUPERSEDED)));
+            }
+            await tx
+                .insert(bids_1.bids)
+                .values({
+                network: dto.network,
+                catTxid: dto.catTxid,
+                catVout: dto.catVout,
                 catsOnUtxo: catsSorted,
                 headlineCatNumber: dto.headlineCatNumber,
                 bidSats: dto.bidSats,
+                buyerOrdinalsAddress: dto.buyerOrdinalsAddress,
                 buyerPaymentAddress: dto.buyerPaymentAddress,
                 sellerPaymentAddress: dto.sellerPaymentAddress,
                 psbtBase64: dto.psbtBase64,
-            },
+            })
+                .onDuplicateKeyUpdate({
+                set: {
+                    catsOnUtxo: catsSorted,
+                    headlineCatNumber: dto.headlineCatNumber,
+                    bidSats: dto.bidSats,
+                    buyerPaymentAddress: dto.buyerPaymentAddress,
+                    sellerPaymentAddress: dto.sellerPaymentAddress,
+                    psbtBase64: dto.psbtBase64,
+                    createdAt: new Date(),
+                },
+            });
         });
         const persisted = await this.findByOutpointAndBuyer(dto.network, dto.catTxid, dto.catVout, dto.buyerOrdinalsAddress);
         if (!persisted) {
@@ -251,10 +264,35 @@ let BidsService = BidsService_1 = class BidsService {
             items: rows.map((r) => this.rowToDto(r)),
         };
     }
-    async deleteByOutpointAndBuyer(network, catTxid, catVout, buyerOrdinalsAddress) {
+    async cancelByOutpointAndBuyer(network, catTxid, catVout, buyerOrdinalsAddress) {
+        return this.archiveWhere((0, drizzle_orm_1.and)(...this.outpointPredicates(network, catTxid, catVout), (0, drizzle_orm_1.eq)(bids_1.bids.buyerOrdinalsAddress, buyerOrdinalsAddress)), orderbook_closure_1.CANCELLED);
+    }
+    async archiveIfUnchanged(id, psbtBase64, closure) {
+        return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(bids_1.bids.id, id), (0, drizzle_orm_1.eq)(bids_1.bids.psbtBase64, psbtBase64)), closure);
+    }
+    async archiveWhere(where, closure) {
+        return this.drizzle.db.transaction(async (tx) => {
+            const rows = await tx.select().from(bids_1.bids).where(where).for('update');
+            if (rows.length === 0)
+                return false;
+            await tx.insert(orderbook_archive_1.bidsArchive).values(rows.map((r) => toBidArchiveRow(r, closure)));
+            await tx.delete(bids_1.bids).where((0, drizzle_orm_1.inArray)(bids_1.bids.id, rows.map((r) => r.id)));
+            return true;
+        });
+    }
+    async unconfirmedSettleTxids(limit) {
+        const rows = await this.drizzle.db
+            .selectDistinct({ txid: orderbook_archive_1.bidsArchive.settleTxid })
+            .from(orderbook_archive_1.bidsArchive)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.isNotNull)(orderbook_archive_1.bidsArchive.settleTxid), (0, drizzle_orm_1.isNull)(orderbook_archive_1.bidsArchive.settleBlockHeight)))
+            .limit(limit);
+        return rows.flatMap((r) => (r.txid === null ? [] : [r.txid]));
+    }
+    async recordSettleBlock(txid, block) {
         await this.drizzle.db
-            .delete(bids_1.bids)
-            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(bids_1.bids.network, network), (0, drizzle_orm_1.eq)(bids_1.bids.catTxid, catTxid), (0, drizzle_orm_1.eq)(bids_1.bids.catVout, catVout), (0, drizzle_orm_1.eq)(bids_1.bids.buyerOrdinalsAddress, buyerOrdinalsAddress)));
+            .update(orderbook_archive_1.bidsArchive)
+            .set({ settleBlockHeight: block.height, settleBlockTime: block.time })
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(orderbook_archive_1.bidsArchive.settleTxid, txid), (0, drizzle_orm_1.isNull)(orderbook_archive_1.bidsArchive.settleBlockHeight)));
     }
     rowToDto(row) {
         return {
@@ -280,4 +318,13 @@ exports.BidsService = BidsService = BidsService_1 = __decorate([
         ord_client_service_1.OrdClientService,
         electrs_client_service_1.ElectrsClientService])
 ], BidsService);
+function toBidArchiveRow(row, closure) {
+    const { id, ...rest } = row;
+    return {
+        ...rest,
+        bidId: id,
+        openedAt: row.createdAt,
+        ...(0, orderbook_closure_1.closureColumnValues)(closure),
+    };
+}
 //# sourceMappingURL=bids.service.js.map

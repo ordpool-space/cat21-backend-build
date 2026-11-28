@@ -20,7 +20,7 @@ describe('ListingsController — error responses carry Cache-Control: no-store o
             ],
             controllers: [listings_controller_1.ListingsController],
             providers: [
-                { provide: listings_service_1.ListingsService, useValue: { create: mockCreate, findByCatNumber: jest.fn(), findPaginated: jest.fn(), deleteByCatNumber: jest.fn(), deleteByCatNumberIfOwnedBy: jest.fn() } },
+                { provide: listings_service_1.ListingsService, useValue: { create: mockCreate, findByCatNumber: jest.fn(), findPaginated: jest.fn(), archiveByCatNumber: jest.fn(), cancelByCatNumberIfOwnedBy: jest.fn() } },
             ],
         })
             .overrideGuard(cat21_session_guard_1.Cat21SessionGuard)
