@@ -172,6 +172,25 @@ describe('ListingsPruner.runPrune', () => {
         await pruner.runPrune();
         expect(listings.recordSettleBlock).toHaveBeenCalledWith(SPEND_TXID, { height: 900_001, time: 1_795_000_000 });
     });
+    it('archives the second listing when archiving the first throws, then fails the run naming the first', async () => {
+        const first = row({ id: 'uuid-fail', catNumber: 1, signedAt: 1_111, catTxid: 'aa'.repeat(32) });
+        const second = row({ id: 'uuid-ok', catNumber: 2, signedAt: 2_222, catTxid: 'bb'.repeat(32) });
+        const drizzle = drizzleWithRows([first, second]);
+        const ord = {
+            getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),
+        };
+        const listings = listingsSvc();
+        listings.archiveByIdIfUnchanged
+            .mockRejectedValueOnce(new Error('Incorrect datetime value'))
+            .mockResolvedValueOnce(true);
+        const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(second, false));
+        const pruner = new listings_pruner_1.ListingsPruner(drizzle, ord, listings, electrs);
+        const run = pruner.runPrune();
+        await expect(run).rejects.toBeInstanceOf(AggregateError);
+        await expect(run).rejects.toThrow('Listings prune: 1 row(s) failed: listing uuid-fail (cat #1)');
+        expect(listings.archiveByIdIfUnchanged.mock.calls.map(([id]) => id)).toEqual(['uuid-fail', 'uuid-ok']);
+        await expect(listings.archiveByIdIfUnchanged.mock.results[1].value).resolves.toBe(true);
+    });
     it('is re-entrancy safe — a second runPrune call while the first is still active is a no-op', async () => {
         let releaseFirst;
         const firstFromPromise = new Promise((resolve) => { releaseFirst = resolve; });

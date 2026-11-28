@@ -61,12 +61,11 @@ let BidsPruner = BidsPruner_1 = class BidsPruner {
     }
     async runPruneInner() {
         const started = Date.now();
-        const confirmed = await (0, orderbook_settle_1.confirmArchivedSettles)(this.bidsService, this.electrsClient);
-        if (confirmed > 0)
-            this.logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+        const failures = await (0, orderbook_settle_1.beginPruneRun)(this.bidsService, this.electrsClient, this.logger);
         const allBids = await this.drizzle.db.select().from(bids_1.bids);
         if (allBids.length === 0) {
             this.logger.debug('Prune: nothing to check');
+            failures.throwIfAny(this.logger, 'Bids prune');
             return;
         }
         const grouped = new Map();
@@ -104,7 +103,7 @@ let BidsPruner = BidsPruner_1 = class BidsPruner {
                     const closure = read.kind === 'unspent'
                         ? (0, orderbook_closure_1.closureWithoutSettle)('cats-drift')
                         : (0, orderbook_settle_1.settleClosure)(read.spend, (0, orderbook_settle_1.spendSettlesBid)(row.psbtBase64, read.spend) ? row.bidSats : null);
-                    await this.archiveRow(row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
+                    await this.archiveRow(failures, row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
                     droppedSellerSide++;
                 }
                 continue;
@@ -112,7 +111,7 @@ let BidsPruner = BidsPruner_1 = class BidsPruner {
             for (const row of group) {
                 checked++;
                 if (!bidCatsMatchLive(row.catsOnUtxo, live)) {
-                    await this.archiveRow(row, (0, orderbook_closure_1.closureWithoutSettle)('cats-drift'), `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[${live.join(',')}]`);
+                    await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('cats-drift'), `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[${live.join(',')}]`);
                     droppedSellerSide++;
                     continue;
                 }
@@ -122,19 +121,20 @@ let BidsPruner = BidsPruner_1 = class BidsPruner {
                 }
                 catch (err) {
                     this.logger.warn(`Prune: failed to parse PSBT for bid ${row.id}: ${err instanceof Error ? err.message : err}`);
-                    await this.archiveRow(row, (0, orderbook_closure_1.closureWithoutSettle)('invalid-psbt'), 'PSBT parse failed');
+                    await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('invalid-psbt'), 'PSBT parse failed');
                     droppedBuyerSide++;
                     continue;
                 }
                 if (buyerInputsAllLive === false) {
-                    await this.archiveRow(row, (0, orderbook_closure_1.closureWithoutSettle)('funding-spent'), 'at least one buyer funding UTXO spent');
+                    await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('funding-spent'), 'at least one buyer funding UTXO spent');
                     droppedBuyerSide++;
                 }
             }
         }
         this.logger.log(`Prune: checked=${checked} droppedSellerSide=${droppedSellerSide} ` +
             `droppedBuyerSide=${droppedBuyerSide} ordErrors=${ordErrors} ` +
-            `electrsDeferred=${electrsDeferred} in ${Date.now() - started}ms`);
+            `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
+        failures.throwIfAny(this.logger, 'Bids prune');
     }
     async checkBuyerInputsLive(psbtBase64) {
         const bytes = base_1.base64.decode(psbtBase64);
@@ -156,15 +156,17 @@ let BidsPruner = BidsPruner_1 = class BidsPruner {
         }
         return true;
     }
-    async archiveRow(row, closure, detail) {
-        const closed = await this.bidsService.archiveIfUnchanged(row.id, row.psbtBase64, closure);
-        const who = `bid on ${row.catTxid}:${row.catVout} from buyer ${row.buyerOrdinalsAddress}`;
-        if (closed) {
-            this.logger.log(`Prune: closed ${who} as ${closure.reason} — ${detail}`);
-        }
-        else {
-            this.logger.log(`Prune: ${who} was re-posted since the snapshot, left open`);
-        }
+    async archiveRow(failures, row, closure, detail) {
+        await failures.attempt(`bid ${row.id} on ${row.catTxid}:${row.catVout}`, async () => {
+            const closed = await this.bidsService.archiveIfUnchanged(row.id, row.psbtBase64, closure);
+            const who = `bid on ${row.catTxid}:${row.catVout} from buyer ${row.buyerOrdinalsAddress}`;
+            if (closed) {
+                this.logger.log(`Prune: closed ${who} as ${closure.reason} — ${detail}`);
+            }
+            else {
+                this.logger.log(`Prune: ${who} was re-posted since the snapshot, left open`);
+            }
+        });
     }
 };
 exports.BidsPruner = BidsPruner;

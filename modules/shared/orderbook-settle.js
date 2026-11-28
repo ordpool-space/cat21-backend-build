@@ -5,8 +5,10 @@ exports.listingSaleSats = listingSaleSats;
 exports.readCatUtxoSpend = readCatUtxoSpend;
 exports.settleClosure = settleClosure;
 exports.confirmArchivedSettles = confirmArchivedSettles;
+exports.beginPruneRun = beginPruneRun;
 const base_1 = require("@scure/base");
 const btc = require("@scure/btc-signer");
+const prune_failures_1 = require("./prune-failures");
 function spendSettlesBid(psbtBase64, spend) {
     let tx;
     try {
@@ -81,5 +83,14 @@ async function confirmArchivedSettles(store, electrs, limit = 100) {
         confirmed++;
     }
     return confirmed;
+}
+async function beginPruneRun(store, electrs, logger) {
+    const failures = new prune_failures_1.PruneFailures();
+    await failures.attempt('settle confirmation pass', async () => {
+        const confirmed = await confirmArchivedSettles(store, electrs);
+        if (confirmed > 0)
+            logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+    });
+    return failures;
 }
 //# sourceMappingURL=orderbook-settle.js.map
