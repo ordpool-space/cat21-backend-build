@@ -10,14 +10,13 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var SyncService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SyncService = exports.deriveCategory = void 0;
+exports.SyncService = void 0;
 const common_1 = require("@nestjs/common");
 const schedule_1 = require("@nestjs/schedule");
 const drizzle_orm_1 = require("drizzle-orm");
 const ordpool_parser_1 = require("ordpool-parser");
 const cache_service_1 = require("../shared/cache/cache.service");
 const categories_1 = require("../shared/categories");
-Object.defineProperty(exports, "deriveCategory", { enumerable: true, get: function () { return categories_1.deriveCategory; } });
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const cats_1 = require("../shared/drizzle/schema/cats");
 const ord_client_service_1 = require("./ord-client.service");
