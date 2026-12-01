@@ -1,3 +1,4 @@
+export declare function isMysqlUrl(value: unknown): boolean;
 export declare class EnvironmentVariables {
     NODE_ENV: string;
     PORT: number;

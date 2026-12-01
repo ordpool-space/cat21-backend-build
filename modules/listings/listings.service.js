@@ -21,11 +21,13 @@ const pagination_1 = require("../shared/pagination");
 const listings_1 = require("../shared/drizzle/schema/listings");
 const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
 const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
+const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
 let ListingsService = ListingsService_1 = class ListingsService {
-    constructor(drizzle, ordClient) {
+    constructor(drizzle, ordClient, electrsClient) {
         this.drizzle = drizzle;
         this.ordClient = ordClient;
+        this.electrsClient = electrsClient;
         this.logger = new common_1.Logger(ListingsService_1.name);
         this.backendNetwork = (0, backend_network_1.readBackendNetworkFromEnv)();
         this.logger.log(`ListingsService: BACKEND_NETWORK = ${this.backendNetwork}`);
@@ -47,6 +49,23 @@ let ListingsService = ListingsService_1 = class ListingsService {
             throw new common_1.BadRequestException({
                 code: 'headline-not-in-bundle',
                 detail: `catNumber ${dto.catNumber} is not a member of cats [${dto.cats.join(',')}]`,
+            });
+        }
+        const tx = await this.electrsClient.getTxIo(dto.catTxid);
+        if (tx === 'unknown') {
+            throw new common_1.BadRequestException({
+                code: 'outpoint-lookup-failed',
+                detail: 'The coin could not be checked right now. Please try again in a moment.',
+            });
+        }
+        const output = tx === 'not-found' ? undefined : tx.vout[dto.catVout];
+        if (!output) {
+            (0, marketplace_errors_1.throwCatNotFound)(`UTXO ${dto.catTxid}:${dto.catVout} does not exist on chain.`);
+        }
+        if (output.address?.toLowerCase() !== dto.ordinalsAddress.toLowerCase()) {
+            throw new common_1.BadRequestException({
+                code: 'not-current-owner',
+                detail: `${dto.ordinalsAddress} does not hold the UTXO ${dto.catTxid}:${dto.catVout}.`,
             });
         }
         let liveCats;
@@ -262,7 +281,8 @@ exports.ListingsService = ListingsService;
 exports.ListingsService = ListingsService = ListingsService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [drizzle_service_1.DrizzleService,
-        ord_client_service_1.OrdClientService])
+        ord_client_service_1.OrdClientService,
+        electrs_client_service_1.ElectrsClientService])
 ], ListingsService);
 function toListingArchiveRow(row, closure) {
     const { id, ...rest } = row;

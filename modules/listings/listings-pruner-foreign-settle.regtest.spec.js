@@ -71,8 +71,8 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
         drizzle = new drizzle_service_1.DrizzleService(configStub(DATABASE_URL));
         await drizzle.onModuleInit();
         ordClient = new ord_client_service_1.OrdClientService(configStub(ORD_API_URL));
-        const listingsService = new listings_service_1.ListingsService(drizzle, ordClient);
         electrsClient = new electrs_client_service_1.ElectrsClientService(configStub(ELECTRS_API_URL));
+        const listingsService = new listings_service_1.ListingsService(drizzle, ordClient, electrsClient);
         pruner = new listings_pruner_1.ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
         const funding = pickFundingUtxo(1_000_000);
         const catAddr = wcli('getnewaddress', '', 'bech32');

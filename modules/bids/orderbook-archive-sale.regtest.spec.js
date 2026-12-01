@@ -76,7 +76,7 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
         await drizzle.onModuleInit();
         ordClient = new ord_client_service_1.OrdClientService(configStub(ORD_API_URL));
         electrsClient = new electrs_client_service_1.ElectrsClientService(configStub(ELECTRS_API_URL));
-        listingsService = new listings_service_1.ListingsService(drizzle, ordClient);
+        listingsService = new listings_service_1.ListingsService(drizzle, ordClient, electrsClient);
         bidsService = new bids_service_1.BidsService(drizzle, ordClient, electrsClient);
         listingsPruner = new listings_pruner_1.ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
         bidsPruner = new bids_pruner_1.BidsPruner(drizzle, ordClient, electrsClient, bidsService);

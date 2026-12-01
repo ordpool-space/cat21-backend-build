@@ -10,9 +10,32 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EnvironmentVariables = void 0;
+exports.isMysqlUrl = isMysqlUrl;
 exports.validate = validate;
 const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
+const HTTP_URL = { protocols: ['http', 'https'], require_protocol: true, require_tld: false };
+function isMysqlUrl(value) {
+    if (typeof value !== 'string')
+        return false;
+    let url;
+    try {
+        url = new URL(value);
+    }
+    catch {
+        return false;
+    }
+    return url.protocol === 'mysql:' && url.hostname !== '' && url.pathname.length > 1;
+}
+function IsMysqlUrl() {
+    return (0, class_validator_1.ValidateBy)({
+        name: 'isMysqlUrl',
+        validator: {
+            validate: (value) => isMysqlUrl(value),
+            defaultMessage: () => 'DATABASE_URL must be a mysql://user:password@host:port/database URL (value not shown)',
+        },
+    });
+}
 class EnvironmentVariables {
     constructor() {
         this.NODE_ENV = 'development';
@@ -40,14 +63,17 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
     __metadata("design:type", String)
 ], EnvironmentVariables.prototype, "HOST", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
+    IsMysqlUrl(),
     __metadata("design:type", String)
 ], EnvironmentVariables.prototype, "DATABASE_URL", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsUrl)(HTTP_URL),
     __metadata("design:type", String)
 ], EnvironmentVariables.prototype, "ORD_API_URL", void 0);
 __decorate([
@@ -57,6 +83,7 @@ __decorate([
 ], EnvironmentVariables.prototype, "CORS_EXTRA_ORIGINS", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsUrl)(HTTP_URL),
     __metadata("design:type", String)
 ], EnvironmentVariables.prototype, "ELECTRS_API_URL", void 0);
 __decorate([
