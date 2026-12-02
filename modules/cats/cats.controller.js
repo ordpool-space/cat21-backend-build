@@ -171,7 +171,7 @@ let CatsController = class CatsController {
 exports.CatsController = CatsController;
 __decorate([
     (0, common_1.Get)('health'),
-    (0, swagger_1.ApiOperation)({ summary: 'Health check', description: 'Lean liveness probe — confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Health check', description: 'Lean liveness probe: confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.' }),
     (0, swagger_1.ApiOkResponse)({ type: cat_dto_1.HealthDto }),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
@@ -179,7 +179,7 @@ __decorate([
 ], CatsController.prototype, "getHealth", null);
 __decorate([
     (0, common_1.Get)('extendedHealth'),
-    (0, swagger_1.ApiOperation)({ summary: 'Extended health check', description: 'Truthful service health: runs a live SELECT 1 against the database and reports sync freshness. Returns 200 when the DB is reachable (even if sync is stalled — status is "degraded"), or 503 when the DB ping fails ("down"). Intended for external monitors and humans, not for container liveness probes.' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Extended health check', description: 'Truthful service health: runs a live SELECT 1 against the database and reports sync freshness. Returns 200 when the DB is reachable (even if sync is stalled; status is then "degraded"), or 503 when the DB ping fails ("down"). Intended for external monitors and humans, not for container liveness probes.' }),
     (0, swagger_1.ApiOkResponse)({ type: cat_dto_1.ExtendedHealthDto, description: 'DB reachable. status is "ok" when sync is fresh or "degraded" when stalled.' }),
     (0, swagger_1.ApiServiceUnavailableResponse)({ type: cat_dto_1.ExtendedHealthDto, description: 'DB unreachable. The response body is an ExtendedHealthDto with status: "down" and database.error set.' }),
     __param(0, (0, common_1.Res)({ passthrough: true })),
@@ -276,7 +276,7 @@ __decorate([
 ], CatsController.prototype, "getCats", null);
 __decorate([
     (0, common_1.Get)('cats/numbers/:itemsPerPage/:currentPage'),
-    (0, swagger_1.ApiOperation)({ summary: 'Get paginated cat numbers', description: 'Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort=rarity to order by global rarityBits DESC (rarest across the whole collection — the Genesis Cat first). Max 100 items per page.' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Get paginated cat numbers', description: 'Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort=rarity to order by global rarityBits DESC (rarest across the whole collection, the Genesis Cat first). Max 100 items per page.' }),
     (0, swagger_1.ApiParam)({ name: 'itemsPerPage', description: 'Number of cats per page (max 100)', example: 48 }),
     (0, swagger_1.ApiParam)({ name: 'currentPage', description: 'Page number (1-based)', example: 1 }),
     (0, swagger_1.ApiQuery)({ name: 'sort', required: false, description: 'Sort order: "newest" (default) or "rarity".', enum: ['newest', 'rarity'] }),
@@ -306,7 +306,7 @@ __decorate([
     }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'No cat matches the supplied filters' }),
     (0, swagger_1.ApiBadRequestResponse)({ description: 'A filter value is not in the allowed set or exceeds the per-filter length cap' }),
-    (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Rate limit exceeded — wait a minute and try again' }),
+    (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Rate limit exceeded: wait a minute and try again' }),
     __param(0, (0, common_1.Query)()),
     __param(1, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),

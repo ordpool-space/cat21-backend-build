@@ -51,7 +51,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Cats on the UTXO at bid time (buyer-observed snapshot). Sorted ascending, deduped. ' +
             "Backend cross-checks against ord's live `/output/<outpoint>` and rejects on drift " +
-            'with `cats-bundle-drift` — the buyer must re-observe and re-bid if the bundle has ' +
+            'with `cats-bundle-drift`; the buyer must re-observe and re-bid if the bundle has ' +
             'changed since they built the PSBT.',
         example: [42],
         type: [Number],
@@ -67,7 +67,7 @@ __decorate([
 __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Headline cat number for display (member of `cats`). Same presentational choice as ' +
-            'listings — usually min(cats) but bid UIs may choose any bundle member.',
+            'listings: usually min(cats) but bid UIs may choose any bundle member.',
         example: 42,
         minimum: 0,
     }),
@@ -91,7 +91,7 @@ __decorate([
 ], CreateBidDto.prototype, "bidSats", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({
-        description: "Buyer's ORDINALS address — the cat lands here (PSBT output 0). THIS is the buyer " +
+        description: "Buyer's ORDINALS address, where the cat lands (PSBT output 0). THIS is the buyer " +
             "identity for the uniqueness gate. A different PSBT that routes the cat to the same " +
             'ordinals address is the same buyer and replaces the previous bid.',
         example: 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9',
@@ -103,7 +103,7 @@ __decorate([
 ], CreateBidDto.prototype, "buyerOrdinalsAddress", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({
-        description: "Buyer's PAYMENT address — where the buyer's change output goes (PSBT output 2, when " +
+        description: "Buyer's PAYMENT address, where the buyer's change output goes (PSBT output 2, when " +
             'above dust). Displayed to the accepter for context; not part of the uniqueness key.',
         example: 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx',
         maxLength: 128,
@@ -116,7 +116,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Where the sale proceeds go (PSBT output 1). Baked into the buyer-signed PSBT bytes; ' +
             'if the seller has moved to a new payment wallet since the buyer built the bid, THEY ' +
-            "have to accept it or refuse — the bid's output is immutable.",
+            "have to accept it or refuse: the bid's output is immutable.",
         example: 'bc1qz69ej270c3q9qvgt822t6pm3zdksk2x35j2jlm',
         maxLength: 128,
     }),
