@@ -134,6 +134,12 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                 if (buyerInputsAllLive === false) {
                     await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('funding-spent'), 'at least one buyer funding UTXO spent');
                     archivedBuyerSide++;
+                    continue;
+                }
+                const replaced = await this.replacedFundingTxid(row.unconfirmedFunding, tip);
+                if (replaced !== null) {
+                    await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('funding-replaced'), `funding tx ${replaced} can never confirm: a confirmed tx spent one of its inputs`);
+                    archivedBuyerSide++;
                 }
             }
         }
@@ -166,6 +172,21 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                 return false;
         }
         return true;
+    }
+    async replacedFundingTxid(funding, tip) {
+        for (const f of funding ?? []) {
+            for (const parent of f.parents) {
+                const outspend = await this.electrsClient.getSpendingTx(parent.txid, parent.vout);
+                if (outspend === 'unknown' || !outspend.spent || outspend.txid === f.txid)
+                    continue;
+                const spend = await this.electrsClient.getTxIo(outspend.txid);
+                if (spend === 'unknown' || spend === 'not-found')
+                    continue;
+                if ((0, orderbook_settle_1.closesOrder)(spend, tip))
+                    return f.txid;
+            }
+        }
+        return null;
     }
     async archiveRow(failures, row, closure, detail) {
         await failures.attempt(`bid ${row.id} on ${row.catTxid}:${row.catVout}`, async () => {

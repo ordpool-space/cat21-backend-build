@@ -1,3 +1,10 @@
+export interface UnconfirmedFunding {
+    txid: string;
+    parents: {
+        txid: string;
+        vout: number;
+    }[];
+}
 export declare function bidColumns(): {
     network: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"network", [string, ...string[]], 16>>;
     catTxid: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"cat_txid", [string, ...string[]], 64>>;
@@ -16,6 +23,14 @@ export declare function bidColumns(): {
     buyerPaymentAddress: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"buyer_payment_address", [string, ...string[]], 128>>;
     sellerPaymentAddress: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"seller_payment_address", [string, ...string[]], 128>>;
     psbtBase64: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlTextBuilderInitial<"psbt_base64", [string, ...string[]]>>;
+    unconfirmedFunding: import("drizzle-orm/mysql-core").MySqlCustomColumnBuilder<{
+        name: "unconfirmed_funding";
+        dataType: "custom";
+        columnType: "MySqlCustomColumn";
+        data: UnconfirmedFunding[];
+        driverParam: string;
+        enumValues: undefined;
+    }>;
 };
 export declare const bids: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
     name: "bids";
@@ -204,6 +219,23 @@ export declare const bids: import("drizzle-orm/mysql-core").MySqlTableWithColumn
             isAutoincrement: false;
             hasRuntimeDefault: false;
             enumValues: [string, ...string[]];
+            baseColumn: never;
+            identity: undefined;
+            generated: undefined;
+        }, {}, {}>;
+        unconfirmedFunding: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "unconfirmed_funding";
+            tableName: "bids";
+            dataType: "custom";
+            columnType: "MySqlCustomColumn";
+            data: UnconfirmedFunding[];
+            driverParam: string;
+            notNull: false;
+            hasDefault: false;
+            isPrimaryKey: false;
+            isAutoincrement: false;
+            hasRuntimeDefault: false;
+            enumValues: undefined;
             baseColumn: never;
             identity: undefined;
             generated: undefined;

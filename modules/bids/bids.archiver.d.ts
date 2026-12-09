@@ -17,5 +17,6 @@ export declare class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     runArchive(): Promise<void>;
     private runArchiveInner;
     private checkBuyerInputsLive;
+    private replacedFundingTxid;
     private archiveRow;
 }

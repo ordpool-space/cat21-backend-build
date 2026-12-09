@@ -155,6 +155,7 @@ let BidsService = BidsService_1 = class BidsService {
                 });
             }
         }
+        const unconfirmedFunding = await this.readUnconfirmedFunding(tx);
         let liveCats;
         try {
             liveCats = await this.ordClient.getCatsAtOutput(dto.catTxid, dto.catVout);
@@ -197,6 +198,7 @@ let BidsService = BidsService_1 = class BidsService {
                 buyerPaymentAddress: dto.buyerPaymentAddress,
                 sellerPaymentAddress: dto.sellerPaymentAddress,
                 psbtBase64: dto.psbtBase64,
+                unconfirmedFunding,
             })
                 .onDuplicateKeyUpdate({
                 set: {
@@ -206,6 +208,7 @@ let BidsService = BidsService_1 = class BidsService {
                     buyerPaymentAddress: dto.buyerPaymentAddress,
                     sellerPaymentAddress: dto.sellerPaymentAddress,
                     psbtBase64: dto.psbtBase64,
+                    unconfirmedFunding,
                     createdAt: new Date(),
                 },
             });
@@ -266,6 +269,25 @@ let BidsService = BidsService_1 = class BidsService {
     }
     async cancelByOutpointAndBuyer(network, catTxid, catVout, buyerOrdinalsAddress) {
         return this.archiveWhere((0, drizzle_orm_1.and)(...this.outpointPredicates(network, catTxid, catVout), (0, drizzle_orm_1.eq)(bids_1.bids.buyerOrdinalsAddress, buyerOrdinalsAddress)), orderbook_closure_1.CANCELLED);
+    }
+    async readUnconfirmedFunding(tx) {
+        const found = [];
+        const seen = new Set();
+        for (let i = 1; i < tx.inputsLength; i++) {
+            const op = this.inputOutpoint(tx, i);
+            if (!op || seen.has(op.txid))
+                continue;
+            seen.add(op.txid);
+            const io = await this.electrsClient.getTxIo(op.txid);
+            if (io === 'unknown' || io === 'not-found') {
+                this.logger.warn(`bid funding tx ${op.txid} unreadable, its replacement cannot be tracked`);
+                continue;
+            }
+            if (io.confirmation !== null)
+                continue;
+            found.push({ txid: op.txid, parents: io.vin.map((v) => ({ txid: v.txid, vout: v.vout })) });
+        }
+        return found.length > 0 ? found : null;
     }
     async archiveIfUnchanged(id, psbtBase64, closure) {
         return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(bids_1.bids.id, id), (0, drizzle_orm_1.eq)(bids_1.bids.psbtBase64, psbtBase64)), closure);

@@ -20,6 +20,7 @@ export declare class BidsService {
     findByOutpointAndBuyer(network: string, catTxid: string, catVout: number, buyerOrdinalsAddress: string): Promise<BidDto | null>;
     findPaginated(itemsPerPage: number, currentPage: number): Promise<PaginatedBidsDto>;
     cancelByOutpointAndBuyer(network: string, catTxid: string, catVout: number, buyerOrdinalsAddress: string): Promise<boolean>;
+    private readUnconfirmedFunding;
     archiveIfUnchanged(id: string, psbtBase64: string, closure: OrderbookClosure): Promise<boolean>;
     private archiveWhere;
     unconfirmedSettleTxids(limit: number): Promise<string[]>;

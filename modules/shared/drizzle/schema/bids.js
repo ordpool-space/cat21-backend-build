@@ -6,6 +6,7 @@ const node_crypto_1 = require("node:crypto");
 const mysql_core_1 = require("drizzle-orm/mysql-core");
 const json_column_1 = require("./json-column");
 const jsonNumberArray = (0, json_column_1.jsonColumn)();
+const jsonUnconfirmedFunding = (0, json_column_1.jsonColumn)();
 function bidColumns() {
     return {
         network: (0, mysql_core_1.varchar)('network', { length: 16 }).notNull(),
@@ -18,6 +19,7 @@ function bidColumns() {
         buyerPaymentAddress: (0, mysql_core_1.varchar)('buyer_payment_address', { length: 128 }).notNull(),
         sellerPaymentAddress: (0, mysql_core_1.varchar)('seller_payment_address', { length: 128 }).notNull(),
         psbtBase64: (0, mysql_core_1.text)('psbt_base64').notNull(),
+        unconfirmedFunding: jsonUnconfirmedFunding('unconfirmed_funding'),
     };
 }
 exports.bids = (0, mysql_core_1.mysqlTable)('bids', {

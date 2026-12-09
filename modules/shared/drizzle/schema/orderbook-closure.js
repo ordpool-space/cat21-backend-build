@@ -10,6 +10,7 @@ exports.ORDERBOOK_CLOSE_REASONS = [
     'spent',
     'cats-drift',
     'funding-spent',
+    'funding-replaced',
     'invalid-psbt',
     'cancelled',
     'superseded',
