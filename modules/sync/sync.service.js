@@ -19,13 +19,20 @@ const cache_service_1 = require("../shared/cache/cache.service");
 const categories_1 = require("../shared/categories");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const cats_1 = require("../shared/drizzle/schema/cats");
+const electrs_client_service_1 = require("./electrs-client.service");
 const ord_client_service_1 = require("./ord-client.service");
 const sync_interval_1 = require("./sync-interval");
 const BATCH_SIZE = 50;
+const MINT_VALUE_BACKFILL_PAGE = 200;
+const MINT_VALUE_BACKFILL_CONCURRENCY = 8;
+function mintTxidOf(detail) {
+    return detail.id.replace(/i\d+$/, '');
+}
 let SyncService = SyncService_1 = class SyncService {
-    constructor(drizzle, ordClient, cache) {
+    constructor(drizzle, ordClient, electrsClient, cache) {
         this.drizzle = drizzle;
         this.ordClient = ordClient;
+        this.electrsClient = electrsClient;
         this.cache = cache;
         this.logger = new common_1.Logger(SyncService_1.name);
         this.syncing = false;
@@ -47,6 +54,65 @@ let SyncService = SyncService_1 = class SyncService {
             .catch((e) => {
             this.logger.warn(`Boot-time backfill failed: ${e instanceof Error ? e.message : String(e)}`);
         });
+        this.backfillMintValue().catch((e) => {
+            this.logger.warn(`Mint-value backfill failed: ${e instanceof Error ? e.message : String(e)}`);
+        });
+    }
+    async readMintOutputValue(txid) {
+        const tx = await this.electrsClient.getTxIo(txid);
+        if (tx === 'not-found' || tx === 'unknown') {
+            throw new Error(`electrs could not read mint tx ${txid} (${tx})`);
+        }
+        const first = tx.vout[0];
+        if (!first) {
+            throw new Error(`mint tx ${txid} has no outputs`);
+        }
+        return first.value;
+    }
+    async fetchCat(n) {
+        const detail = await this.ordClient.getCat(n);
+        if (!detail)
+            return null;
+        return { detail, mintValue: await this.readMintOutputValue(mintTxidOf(detail)) };
+    }
+    async backfillMintValue() {
+        let after = -1;
+        let filled = 0;
+        let failed = 0;
+        while (true) {
+            const rows = await this.drizzle.db
+                .select({ catNumber: cats_1.cats.catNumber, txHash: cats_1.cats.txHash })
+                .from(cats_1.cats)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.isNull)(cats_1.cats.value), (0, drizzle_orm_1.gt)(cats_1.cats.catNumber, after)))
+                .orderBy((0, drizzle_orm_1.asc)(cats_1.cats.catNumber))
+                .limit(MINT_VALUE_BACKFILL_PAGE);
+            if (rows.length === 0)
+                break;
+            for (let i = 0; i < rows.length; i += MINT_VALUE_BACKFILL_CONCURRENCY) {
+                const chunk = rows.slice(i, i + MINT_VALUE_BACKFILL_CONCURRENCY);
+                const results = await Promise.allSettled(chunk.map((r) => this.readMintOutputValue(r.txHash)));
+                for (let j = 0; j < chunk.length; j++) {
+                    const r = results[j];
+                    if (r.status === 'rejected') {
+                        failed++;
+                        this.logger.warn(`Mint-value backfill: cat #${chunk[j].catNumber} left NULL: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+                        continue;
+                    }
+                    await this.drizzle.db
+                        .update(cats_1.cats)
+                        .set({ value: r.value })
+                        .where((0, drizzle_orm_1.eq)(cats_1.cats.catNumber, chunk[j].catNumber));
+                    filled++;
+                }
+            }
+            after = rows[rows.length - 1].catNumber;
+            this.logger.log(`Mint-value backfill: ${filled} filled, ${failed} left NULL (up to #${after})`);
+            if (rows.length < MINT_VALUE_BACKFILL_PAGE)
+                break;
+        }
+        if (filled > 0 || failed > 0) {
+            this.logger.log(`Mint-value backfill complete: ${filled} filled, ${failed} left NULL`);
+        }
     }
     async backfillDominantColorCategory() {
         const BACKFILL_BATCH = 500;
@@ -116,7 +182,7 @@ let SyncService = SyncService_1 = class SyncService {
             while (nextCatNumber <= remoteMax) {
                 const batchEnd = Math.min(nextCatNumber + BATCH_SIZE, remoteMax + 1);
                 const numbers = Array.from({ length: batchEnd - nextCatNumber }, (_, i) => nextCatNumber + i);
-                const settled = await Promise.allSettled(numbers.map((n) => this.ordClient.getCat(n)));
+                const settled = await Promise.allSettled(numbers.map((n) => this.fetchCat(n)));
                 const details = [];
                 for (let i = 0; i < settled.length; i++) {
                     const r = settled[i];
@@ -135,12 +201,12 @@ let SyncService = SyncService_1 = class SyncService {
                 }
                 if (details.length === 0)
                     break;
-                const rows = details.map((detail) => {
+                const rows = details.map(({ detail, mintValue }) => {
                     const blockHash = detail.block_hash;
                     if (!blockHash) {
                         throw new Error(`Cat #${detail.number} has no block_hash`);
                     }
-                    const txid = detail.id.replace(/i\d+$/, '');
+                    const txid = mintTxidOf(detail);
                     const parsed = ordpool_parser_1.Cat21ParserService.parse({
                         txid,
                         locktime: 21,
@@ -163,7 +229,7 @@ let SyncService = SyncService_1 = class SyncService {
                         size: detail.size,
                         feeRate,
                         sat: detail.sat,
-                        value: detail.value,
+                        value: mintValue,
                         category: (0, categories_1.deriveCategory)(detail.number),
                         genesis: traits?.genesis ?? false,
                         catColors: traits?.catColors ?? [],
@@ -285,6 +351,7 @@ exports.SyncService = SyncService = SyncService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [drizzle_service_1.DrizzleService,
         ord_client_service_1.OrdClientService,
+        electrs_client_service_1.ElectrsClientService,
         cache_service_1.CacheService])
 ], SyncService);
 //# sourceMappingURL=sync.service.js.map

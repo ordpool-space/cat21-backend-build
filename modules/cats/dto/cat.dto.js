@@ -155,7 +155,7 @@ __decorate([
 ], CatSearchQueryDto.prototype, "sort", void 0);
 class CatDto {
     static _OPENAPI_METADATA_FACTORY() {
-        return { id: { required: true, type: () => String }, catNumber: { required: true, type: () => Number }, txHash: { required: true, type: () => String }, blockHash: { required: true, type: () => String }, blockHeight: { required: true, type: () => Number }, mintedAt: { required: true, type: () => String }, mintedBy: { required: true, type: () => String, nullable: true }, fee: { required: true, type: () => Number }, weight: { required: true, type: () => Number }, size: { required: true, type: () => Number }, feeRate: { required: true, type: () => Number }, sat: { required: true, type: () => Number }, value: { required: true, type: () => Number }, category: { required: true, type: () => String }, genesis: { required: true, type: () => Boolean }, catColors: { required: true, type: () => [String] }, gender: { required: true, type: () => String }, designIndex: { required: true, type: () => Number }, designPose: { required: true, type: () => String }, designExpression: { required: true, type: () => String }, designPattern: { required: true, type: () => String }, designFacing: { required: true, type: () => String }, laserEyes: { required: true, type: () => String }, background: { required: true, type: () => String }, backgroundColors: { required: true, type: () => [String] }, crown: { required: true, type: () => String }, glasses: { required: true, type: () => String }, glassesColors: { required: true, type: () => [String] }, rarityBits: { required: true, type: () => Number, nullable: true }, rarityRank: { required: true, type: () => Number, nullable: true }, rarityCategoryTotal: { required: true, type: () => Number, nullable: true } };
+        return { id: { required: true, type: () => String }, catNumber: { required: true, type: () => Number }, txHash: { required: true, type: () => String }, blockHash: { required: true, type: () => String }, blockHeight: { required: true, type: () => Number }, mintedAt: { required: true, type: () => String }, mintedBy: { required: true, type: () => String, nullable: true }, fee: { required: true, type: () => Number }, weight: { required: true, type: () => Number }, size: { required: true, type: () => Number }, feeRate: { required: true, type: () => Number }, sat: { required: true, type: () => Number, nullable: true }, value: { required: true, type: () => Number, nullable: true }, category: { required: true, type: () => String }, genesis: { required: true, type: () => Boolean }, catColors: { required: true, type: () => [String] }, gender: { required: true, type: () => String }, designIndex: { required: true, type: () => Number }, designPose: { required: true, type: () => String }, designExpression: { required: true, type: () => String }, designPattern: { required: true, type: () => String }, designFacing: { required: true, type: () => String }, laserEyes: { required: true, type: () => String }, background: { required: true, type: () => String }, backgroundColors: { required: true, type: () => [String] }, crown: { required: true, type: () => String }, glasses: { required: true, type: () => String }, glassesColors: { required: true, type: () => [String] }, rarityBits: { required: true, type: () => Number, nullable: true }, rarityRank: { required: true, type: () => Number, nullable: true }, rarityCategoryTotal: { required: true, type: () => Number, nullable: true } };
     }
 }
 exports.CatDto = CatDto;
@@ -184,7 +184,7 @@ __decorate([
     __metadata("design:type", String)
 ], CatDto.prototype, "mintedAt", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ description: 'Address that received the first output of the mint transaction. Null for OP_RETURN outputs (cat is free).', example: 'bc1p85ra9kv6a48yvk4mq4hx08wxk6t32tdjw9ylahergexkymsc3uwsdrx6sh' }),
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Address of the first output of the mint transaction, as ord reports it. Null when the script of that output has no address (OP_RETURN, P2PK, bare multisig).', example: 'bc1p85ra9kv6a48yvk4mq4hx08wxk6t32tdjw9ylahergexkymsc3uwsdrx6sh' }),
     __metadata("design:type", Object)
 ], CatDto.prototype, "mintedBy", void 0);
 __decorate([
@@ -204,12 +204,12 @@ __decorate([
     __metadata("design:type", Number)
 ], CatDto.prototype, "feeRate", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'The ordinal satoshi number associated with this cat', example: 596964966600565 }),
-    __metadata("design:type", Number)
+    (0, swagger_1.ApiProperty)({ description: 'The ordinal satoshi number associated with this cat. Null for a cat that has no sat (minted from a zero-value input, "unbound" in ord).', example: 596964966600565, type: Number, nullable: true }),
+    __metadata("design:type", Object)
 ], CatDto.prototype, "sat", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'Value of the first output of the mint transaction (Unit: sats)', example: 546 }),
-    __metadata("design:type", Number)
+    (0, swagger_1.ApiProperty)({ description: 'Value of the first output of the mint transaction (Unit: sats). Fixed at mint; it does not follow the cat when it moves. Null while the indexer has not yet read it from the mint transaction.', example: 546, type: Number, nullable: true }),
+    __metadata("design:type", Object)
 ], CatDto.prototype, "value", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({

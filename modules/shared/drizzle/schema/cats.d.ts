@@ -196,7 +196,7 @@ export declare const cats: import("drizzle-orm/mysql-core").MySqlTableWithColumn
             columnType: "MySqlBigInt53";
             data: number;
             driverParam: string | number;
-            notNull: true;
+            notNull: false;
             hasDefault: false;
             isPrimaryKey: false;
             isAutoincrement: false;
@@ -213,7 +213,7 @@ export declare const cats: import("drizzle-orm/mysql-core").MySqlTableWithColumn
             columnType: "MySqlBigInt53";
             data: number;
             driverParam: string | number;
-            notNull: true;
+            notNull: false;
             hasDefault: false;
             isPrimaryKey: false;
             isAutoincrement: false;

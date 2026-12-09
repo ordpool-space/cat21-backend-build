@@ -25,8 +25,8 @@ export declare class CatDto {
     weight: number;
     size: number;
     feeRate: number;
-    sat: number;
-    value: number;
+    sat: number | null;
+    value: number | null;
     category: string;
     genesis: boolean;
     catColors: string[];

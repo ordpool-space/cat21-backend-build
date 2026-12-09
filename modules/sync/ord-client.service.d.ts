@@ -3,12 +3,12 @@ export interface OrdCatDetail {
     id: string;
     number: number;
     minted_by: string | null;
-    sat: number;
+    sat: number | null;
     fee: number;
     height: number;
     block_hash: string | null;
     timestamp: number;
-    value: number;
+    value: number | null;
     weight: number;
     size: number;
 }
