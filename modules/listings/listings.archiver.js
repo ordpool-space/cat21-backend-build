@@ -73,7 +73,7 @@ let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
             return;
         }
         let checked = 0;
-        let dropped = 0;
+        let archived = 0;
         let ordErrors = 0;
         let electrsDeferred = 0;
         for (const row of allListings) {
@@ -97,10 +97,10 @@ let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
                 }
                 const where = current ? `${current.txid}:${current.vout}` : 'no current location on ord';
                 await this.archiveIfUnchanged(row, closure, `cat left ${row.catTxid}:${row.catVout} (${where})`);
-                dropped++;
+                archived++;
             });
         }
-        this.logger.log(`Archive: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
+        this.logger.log(`Archive: checked=${checked} archived=${archived} ordErrors=${ordErrors} ` +
             `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
         failures.throwIfAny(this.logger, 'Listings archive');
     }
