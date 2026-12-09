@@ -87,6 +87,11 @@ __decorate([
     __metadata("design:type", String)
 ], EnvironmentVariables.prototype, "ELECTRS_API_URL", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], EnvironmentVariables.prototype, "ELECTRS_SOCKET_PATH", void 0);
+__decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsIn)(['mainnet', 'testnet3', 'testnet4', 'signet', 'regtest']),
     __metadata("design:type", String)

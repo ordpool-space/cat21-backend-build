@@ -12,6 +12,7 @@ var ElectrsClientService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ElectrsClientService = void 0;
 exports.parseTxIo = parseTxIo;
+const node_http_1 = require("node:http");
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const FETCH_TIMEOUT_MS = 15_000;
@@ -19,15 +20,36 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
     constructor(configService) {
         this.logger = new common_1.Logger(ElectrsClientService_1.name);
         this.baseUrl = configService.getOrThrow('ELECTRS_API_URL');
+        this.socketPath = configService.get('ELECTRS_SOCKET_PATH') || undefined;
     }
-    async getOutpointStatus(txid, vout) {
-        const url = `${this.baseUrl}/tx/${txid}/outspend/${vout}`;
-        let res;
-        try {
-            res = await fetch(url, {
+    request(path) {
+        const socketPath = this.socketPath;
+        if (!socketPath) {
+            return fetch(`${this.baseUrl}${path}`, {
                 headers: { Accept: 'application/json' },
                 signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             });
+        }
+        return new Promise((resolve, reject) => {
+            const req = (0, node_http_1.request)({ socketPath, path, method: 'GET', headers: { Accept: 'application/json', Host: 'localhost' }, timeout: FETCH_TIMEOUT_MS }, (res) => {
+                const chunks = [];
+                res.on('data', (chunk) => chunks.push(chunk));
+                res.on('error', reject);
+                res.on('end', () => {
+                    const status = res.statusCode ?? 0;
+                    const body = Buffer.concat(chunks).toString('utf8');
+                    resolve({ status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) });
+                });
+            });
+            req.on('timeout', () => req.destroy(new Error(`timed out after ${FETCH_TIMEOUT_MS} ms`)));
+            req.on('error', reject);
+            req.end();
+        });
+    }
+    async getOutpointStatus(txid, vout) {
+        let res;
+        try {
+            res = await this.request(`/tx/${txid}/outspend/${vout}`);
         }
         catch (err) {
             this.logger.warn(`electrs outspend fetch failed for ${txid}:${vout}: ${err instanceof Error ? err.message : err}`);
@@ -65,10 +87,7 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
     }
     async fetchTx(txid) {
         try {
-            return await fetch(`${this.baseUrl}/tx/${txid}`, {
-                headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-            });
+            return await this.request(`/tx/${txid}`);
         }
         catch (err) {
             this.logger.warn(`electrs /tx fetch failed for ${txid}: ${err instanceof Error ? err.message : err}`);
@@ -114,10 +133,7 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
     async getJson(path, label) {
         let res;
         try {
-            res = await fetch(`${this.baseUrl}${path}`, {
-                headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-            });
+            res = await this.request(path);
         }
         catch (err) {
             this.logger.warn(`electrs ${label} fetch failed: ${err instanceof Error ? err.message : err}`);

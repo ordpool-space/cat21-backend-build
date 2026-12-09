@@ -6,7 +6,9 @@ export type OutpointStatus = 'spent' | 'unspent' | 'unknown';
 export declare class ElectrsClientService {
     private readonly logger;
     private readonly baseUrl;
+    private readonly socketPath;
     constructor(configService: ConfigService);
+    private request;
     getOutpointStatus(txid: string, vout: number): Promise<OutpointStatus>;
     private fetchTx;
     private txExists;
