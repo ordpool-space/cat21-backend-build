@@ -124,7 +124,7 @@ __decorate([
         summary: 'Browse the CAT-21 orderbook',
         description: 'Paginated feed of all active listings, most-recently-signed first. Bounded at ' +
             '100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes ' +
-            'per listing/prune).',
+            'per listing/archive).',
     }),
     (0, swagger_1.ApiParam)({
         name: 'itemsPerPage',
@@ -154,7 +154,7 @@ __decorate([
         summary: 'Withdraw a listing (seller unlists)',
         description: 'Removes the listing for cat #catNumber from the open orderbook iff the session token ' +
             "proves control of the listing's `ordinalsAddress`; the row is kept in the orderbook " +
-            'archive as `cancelled`. The pruner uses ListingsService directly and is ' +
+            'archive as `cancelled`. The archiver uses ListingsService directly and is ' +
             "unaffected by this route's auth.",
     }),
     (0, swagger_1.ApiNoContentResponse)({ description: 'Withdrawn (or already absent; a wrong-owner request also 204s without leaking whether the row existed).' }),

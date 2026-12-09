@@ -11,7 +11,7 @@ const common_1 = require("@nestjs/common");
 const drizzle_module_1 = require("../shared/drizzle/drizzle.module");
 const sync_module_1 = require("../sync/sync.module");
 const listings_controller_1 = require("./listings.controller");
-const listings_pruner_1 = require("./listings.pruner");
+const listings_archiver_1 = require("./listings.archiver");
 const listings_service_1 = require("./listings.service");
 let ListingsModule = class ListingsModule {
 };
@@ -20,7 +20,7 @@ exports.ListingsModule = ListingsModule = __decorate([
     (0, common_1.Module)({
         imports: [drizzle_module_1.DrizzleModule, sync_module_1.SyncModule],
         controllers: [listings_controller_1.ListingsController],
-        providers: [listings_service_1.ListingsService, listings_pruner_1.ListingsPruner],
+        providers: [listings_service_1.ListingsService, listings_archiver_1.ListingsArchiver],
         exports: [listings_service_1.ListingsService],
     })
 ], ListingsModule);

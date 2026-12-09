@@ -20,6 +20,7 @@ export declare class ElectrsClientService {
     } | 'unknown'>;
     getTxIo(txid: string): Promise<TxIo | 'not-found' | 'unknown'>;
     private getJson;
+    getTipHeight(): Promise<number | 'unknown'>;
     isOutpointSpent(txid: string, vout: number): Promise<boolean>;
     getPrevout(txid: string, vout: number): Promise<{
         script: Uint8Array;

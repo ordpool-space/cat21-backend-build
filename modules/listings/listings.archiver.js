@@ -8,9 +8,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var ListingsPruner_1;
+var ListingsArchiver_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ListingsPruner = void 0;
+exports.ListingsArchiver = void 0;
 const common_1 = require("@nestjs/common");
 const schedule_1 = require("@nestjs/schedule");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
@@ -20,21 +20,21 @@ const orderbook_settle_1 = require("../shared/orderbook-settle");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
 const listings_service_1 = require("./listings.service");
-let ListingsPruner = ListingsPruner_1 = class ListingsPruner {
+let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
     constructor(drizzle, ordClient, listingsService, electrsClient) {
         this.drizzle = drizzle;
         this.ordClient = ordClient;
         this.listingsService = listingsService;
         this.electrsClient = electrsClient;
-        this.logger = new common_1.Logger(ListingsPruner_1.name);
+        this.logger = new common_1.Logger(ListingsArchiver_1.name);
         this.running = false;
         this.bootTimer = null;
     }
     onModuleInit() {
         this.bootTimer = setTimeout(() => {
             this.bootTimer = null;
-            this.runPrune().catch((err) => {
-                this.logger.error('Initial prune failed', err instanceof Error ? err.stack : err);
+            this.runArchive().catch((err) => {
+                this.logger.error('Initial archive run failed', err instanceof Error ? err.stack : err);
             });
         }, 60_000);
     }
@@ -44,26 +44,32 @@ let ListingsPruner = ListingsPruner_1 = class ListingsPruner {
             this.bootTimer = null;
         }
     }
-    async runPrune() {
+    async runArchive() {
         if (this.running) {
-            this.logger.debug('Prune: previous run still active, skipping this tick');
+            this.logger.debug('Archive: previous run still active, skipping this tick');
             return;
         }
         this.running = true;
         try {
-            await this.runPruneInner();
+            await this.runArchiveInner();
         }
         finally {
             this.running = false;
         }
     }
-    async runPruneInner() {
+    async runArchiveInner() {
         const started = Date.now();
-        const failures = await (0, orderbook_settle_1.beginPruneRun)(this.listingsService, this.electrsClient, this.logger);
+        const failures = await (0, orderbook_settle_1.beginArchiveRun)(this.listingsService, this.electrsClient, this.logger);
+        const tip = await this.electrsClient.getTipHeight();
+        if (tip === 'unknown') {
+            this.logger.warn('Archive: no tip height from electrs, closing nothing this run');
+            failures.throwIfAny(this.logger, 'Listings archive');
+            return;
+        }
         const allListings = await this.drizzle.db.select().from(listings_1.listings);
         if (allListings.length === 0) {
-            this.logger.debug('Prune: nothing to check');
-            failures.throwIfAny(this.logger, 'Listings prune');
+            this.logger.debug('Archive: nothing to check');
+            failures.throwIfAny(this.logger, 'Listings archive');
             return;
         }
         let checked = 0;
@@ -78,13 +84,13 @@ let ListingsPruner = ListingsPruner_1 = class ListingsPruner {
             }
             catch (err) {
                 ordErrors++;
-                this.logger.warn(`Prune: ord lookup failed for cat #${row.catNumber}: ${err instanceof Error ? err.message : err}`);
+                this.logger.warn(`Archive: ord lookup failed for cat #${row.catNumber}: ${err instanceof Error ? err.message : err}`);
                 continue;
             }
             if (current && current.txid === row.catTxid && current.vout === row.catVout)
                 continue;
             await failures.attempt(`listing ${row.id} (cat #${row.catNumber})`, async () => {
-                const closure = await this.closureFor(row);
+                const closure = await this.closureFor(row, tip);
                 if (closure === 'defer') {
                     electrsDeferred++;
                     return;
@@ -94,12 +100,12 @@ let ListingsPruner = ListingsPruner_1 = class ListingsPruner {
                 dropped++;
             });
         }
-        this.logger.log(`Prune: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
+        this.logger.log(`Archive: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
             `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
-        failures.throwIfAny(this.logger, 'Listings prune');
+        failures.throwIfAny(this.logger, 'Listings archive');
     }
-    async closureFor(row) {
-        const read = await (0, orderbook_settle_1.readCatUtxoSpend)(this.electrsClient, row.catTxid, row.catVout);
+    async closureFor(row, tip) {
+        const read = await (0, orderbook_settle_1.readCatUtxoSpend)(this.electrsClient, row.catTxid, row.catVout, tip);
         if (read === 'defer')
             return 'defer';
         if (read.kind === 'unspent')
@@ -109,25 +115,25 @@ let ListingsPruner = ListingsPruner_1 = class ListingsPruner {
     async archiveIfUnchanged(row, closure, detail) {
         const closed = await this.listingsService.archiveByIdIfUnchanged(row.id, row.signedAt, closure);
         if (closed) {
-            this.logger.log(`Prune: closed cat #${row.catNumber} as ${closure.reason} — ${detail}`);
+            this.logger.log(`Archive: closed cat #${row.catNumber} as ${closure.reason} — ${detail}`);
         }
         else {
-            this.logger.log(`Prune: cat #${row.catNumber} was re-listed since the snapshot, left open`);
+            this.logger.log(`Archive: cat #${row.catNumber} was re-listed since the snapshot, left open`);
         }
     }
 };
-exports.ListingsPruner = ListingsPruner;
+exports.ListingsArchiver = ListingsArchiver;
 __decorate([
     (0, schedule_1.Cron)(schedule_1.CronExpression.EVERY_HOUR),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", Promise)
-], ListingsPruner.prototype, "runPrune", null);
-exports.ListingsPruner = ListingsPruner = ListingsPruner_1 = __decorate([
+], ListingsArchiver.prototype, "runArchive", null);
+exports.ListingsArchiver = ListingsArchiver = ListingsArchiver_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [drizzle_service_1.DrizzleService,
         ord_client_service_1.OrdClientService,
         listings_service_1.ListingsService,
         electrs_client_service_1.ElectrsClientService])
-], ListingsPruner);
-//# sourceMappingURL=listings.pruner.js.map
+], ListingsArchiver);
+//# sourceMappingURL=listings.archiver.js.map

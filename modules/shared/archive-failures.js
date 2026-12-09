@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PruneFailures = void 0;
-class PruneFailures {
+exports.ArchiveFailures = void 0;
+class ArchiveFailures {
     constructor() {
         this.failures = [];
     }
@@ -25,5 +25,5 @@ class PruneFailures {
         throw new AggregateError(this.failures.map((f) => f.cause), `${run}: ${this.failures.length} row(s) failed: ${this.failures.map((f) => f.rowId).join(', ')}`);
     }
 }
-exports.PruneFailures = PruneFailures;
-//# sourceMappingURL=prune-failures.js.map
+exports.ArchiveFailures = ArchiveFailures;
+//# sourceMappingURL=archive-failures.js.map

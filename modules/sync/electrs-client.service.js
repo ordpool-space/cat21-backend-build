@@ -38,7 +38,12 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
                 res.on('end', () => {
                     const status = res.statusCode ?? 0;
                     const body = Buffer.concat(chunks).toString('utf8');
-                    resolve({ status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) });
+                    resolve({
+                        status,
+                        ok: status >= 200 && status < 300,
+                        json: async () => JSON.parse(body),
+                        text: async () => body,
+                    });
                 });
             });
             req.on('timeout', () => req.destroy(new Error(`timed out after ${FETCH_TIMEOUT_MS} ms`)));
@@ -152,6 +157,26 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
             this.logger.warn(`electrs ${label} malformed JSON: ${err instanceof Error ? err.message : err}`);
             return 'unknown';
         }
+    }
+    async getTipHeight() {
+        let res;
+        try {
+            res = await this.request('/blocks/tip/height');
+        }
+        catch (err) {
+            this.logger.warn(`electrs tip height fetch failed: ${err instanceof Error ? err.message : err}`);
+            return 'unknown';
+        }
+        if (!res.ok) {
+            this.logger.warn(`electrs tip height returned ${res.status}`);
+            return 'unknown';
+        }
+        const height = Number((await res.text()).trim());
+        if (!Number.isSafeInteger(height) || height < 0) {
+            this.logger.warn('electrs tip height is not a block height');
+            return 'unknown';
+        }
+        return height;
     }
     async isOutpointSpent(txid, vout) {
         return (await this.getOutpointStatus(txid, vout)) === 'spent';

@@ -11,7 +11,7 @@ const common_1 = require("@nestjs/common");
 const drizzle_module_1 = require("../shared/drizzle/drizzle.module");
 const sync_module_1 = require("../sync/sync.module");
 const bids_controller_1 = require("./bids.controller");
-const bids_pruner_1 = require("./bids.pruner");
+const bids_archiver_1 = require("./bids.archiver");
 const bids_service_1 = require("./bids.service");
 let BidsModule = class BidsModule {
 };
@@ -20,7 +20,7 @@ exports.BidsModule = BidsModule = __decorate([
     (0, common_1.Module)({
         imports: [drizzle_module_1.DrizzleModule, sync_module_1.SyncModule],
         controllers: [bids_controller_1.BidsController],
-        providers: [bids_service_1.BidsService, bids_pruner_1.BidsPruner],
+        providers: [bids_service_1.BidsService, bids_archiver_1.BidsArchiver],
         exports: [bids_service_1.BidsService],
     })
 ], BidsModule);

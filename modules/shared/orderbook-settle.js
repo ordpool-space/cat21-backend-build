@@ -1,14 +1,17 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.ORDERBOOK_CLOSE_CONFIRMATIONS = void 0;
 exports.spendSettlesBid = spendSettlesBid;
 exports.listingSaleSats = listingSaleSats;
+exports.confirmationsAt = confirmationsAt;
+exports.closesOrder = closesOrder;
 exports.readCatUtxoSpend = readCatUtxoSpend;
 exports.settleClosure = settleClosure;
 exports.confirmArchivedSettles = confirmArchivedSettles;
-exports.beginPruneRun = beginPruneRun;
+exports.beginArchiveRun = beginArchiveRun;
 const base_1 = require("@scure/base");
 const btc = require("@scure/btc-signer");
-const prune_failures_1 = require("./prune-failures");
+const archive_failures_1 = require("./archive-failures");
 function spendSettlesBid(psbtBase64, spend) {
     let tx;
     try {
@@ -54,7 +57,14 @@ function listingSaleSats(listing, spend) {
     const price = sellerOut.value - catInput.prevoutValue;
     return price > 0 ? price : null;
 }
-async function readCatUtxoSpend(electrs, txid, vout) {
+exports.ORDERBOOK_CLOSE_CONFIRMATIONS = 2;
+function confirmationsAt(tx, tip) {
+    return tx.confirmation ? tip - tx.confirmation.blockHeight + 1 : 0;
+}
+function closesOrder(tx, tip) {
+    return confirmationsAt(tx, tip) >= exports.ORDERBOOK_CLOSE_CONFIRMATIONS;
+}
+async function readCatUtxoSpend(electrs, txid, vout, tip) {
     const outspend = await electrs.getSpendingTx(txid, vout);
     if (outspend === 'unknown')
         return 'defer';
@@ -62,6 +72,8 @@ async function readCatUtxoSpend(electrs, txid, vout) {
         return { kind: 'unspent' };
     const spend = await electrs.getTxIo(outspend.txid);
     if (spend === 'unknown' || spend === 'not-found')
+        return 'defer';
+    if (!closesOrder(spend, tip))
         return 'defer';
     return { kind: 'spent', spend };
 }
@@ -84,12 +96,12 @@ async function confirmArchivedSettles(store, electrs, limit = 100) {
     }
     return confirmed;
 }
-async function beginPruneRun(store, electrs, logger) {
-    const failures = new prune_failures_1.PruneFailures();
+async function beginArchiveRun(store, electrs, logger) {
+    const failures = new archive_failures_1.ArchiveFailures();
     await failures.attempt('settle confirmation pass', async () => {
         const confirmed = await confirmArchivedSettles(store, electrs);
         if (confirmed > 0)
-            logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+            logger.log(`Archive: recorded the block of ${confirmed} archived settle tx(s)`);
     });
     return failures;
 }

@@ -3,7 +3,7 @@ import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidsService } from './bids.service';
-export declare class BidsPruner implements OnModuleInit, OnModuleDestroy {
+export declare class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     private readonly drizzle;
     private readonly ordClient;
     private readonly electrsClient;
@@ -14,8 +14,8 @@ export declare class BidsPruner implements OnModuleInit, OnModuleDestroy {
     constructor(drizzle: DrizzleService, ordClient: OrdClientService, electrsClient: ElectrsClientService, bidsService: BidsService);
     onModuleInit(): void;
     onModuleDestroy(): void;
-    runPrune(): Promise<void>;
-    private runPruneInner;
+    runArchive(): Promise<void>;
+    private runArchiveInner;
     private checkBuyerInputsLive;
     private archiveRow;
 }

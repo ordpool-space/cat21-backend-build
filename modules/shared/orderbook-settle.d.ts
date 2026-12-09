@@ -1,14 +1,17 @@
 import type { ElectrsClientService, TxIo } from '../sync/electrs-client.service';
 import type { Logger } from '@nestjs/common';
 import type { OrderbookClosure } from './drizzle/schema/orderbook-closure';
-import { PruneFailures } from './prune-failures';
+import { ArchiveFailures } from './archive-failures';
 export declare function spendSettlesBid(psbtBase64: string, spend: TxIo): boolean;
 export declare function listingSaleSats(listing: {
     catTxid: string;
     catVout: number;
     payTo: string;
 }, spend: TxIo): number | null;
-export declare function readCatUtxoSpend(electrs: Pick<ElectrsClientService, 'getSpendingTx' | 'getTxIo'>, txid: string, vout: number): Promise<{
+export declare const ORDERBOOK_CLOSE_CONFIRMATIONS = 2;
+export declare function confirmationsAt(tx: TxIo, tip: number): number;
+export declare function closesOrder(tx: TxIo, tip: number): boolean;
+export declare function readCatUtxoSpend(electrs: Pick<ElectrsClientService, 'getSpendingTx' | 'getTxIo'>, txid: string, vout: number, tip: number): Promise<{
     kind: 'spent';
     spend: TxIo;
 } | {
@@ -23,4 +26,4 @@ export interface SettleConfirmationStore {
     }): Promise<void>;
 }
 export declare function confirmArchivedSettles(store: SettleConfirmationStore, electrs: Pick<ElectrsClientService, 'getTxIo'>, limit?: number): Promise<number>;
-export declare function beginPruneRun(store: SettleConfirmationStore, electrs: Pick<ElectrsClientService, 'getTxIo'>, logger: Logger): Promise<PruneFailures>;
+export declare function beginArchiveRun(store: SettleConfirmationStore, electrs: Pick<ElectrsClientService, 'getTxIo'>, logger: Logger): Promise<ArchiveFailures>;

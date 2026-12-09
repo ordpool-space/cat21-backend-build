@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-export declare class PruneFailures {
+export declare class ArchiveFailures {
     private readonly failures;
     attempt(rowId: string, step: () => Promise<void>): Promise<void>;
     get count(): number;
