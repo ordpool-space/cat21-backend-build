@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.cats = void 0;
 const node_crypto_1 = require("node:crypto");
 const mysql_core_1 = require("drizzle-orm/mysql-core");
+const drizzle_orm_1 = require("drizzle-orm");
 const json_column_1 = require("./json-column");
 const jsonStringArray = (0, json_column_1.jsonColumn)();
 exports.cats = (0, mysql_core_1.mysqlTable)('cats', {
@@ -37,6 +38,7 @@ exports.cats = (0, mysql_core_1.mysqlTable)('cats', {
     dominantColorCategory: (0, mysql_core_1.varchar)('dominant_color_category', { length: 20 }),
     rarityBits: (0, mysql_core_1.double)('rarity_bits'),
     rarityRank: (0, mysql_core_1.int)('rarity_rank'),
+    rarityUnranked: (0, mysql_core_1.boolean)('rarity_unranked').generatedAlwaysAs((0, drizzle_orm_1.sql) `\`rarity_rank\` IS NULL`, { mode: 'stored' }),
 }, (t) => [
     (0, mysql_core_1.index)('idx_cats_block_height').on(t.blockHeight),
     (0, mysql_core_1.index)('idx_cats_minted_by').on(t.mintedBy),
@@ -50,5 +52,7 @@ exports.cats = (0, mysql_core_1.mysqlTable)('cats', {
     (0, mysql_core_1.index)('idx_cats_dominant_color_category').on(t.dominantColorCategory),
     (0, mysql_core_1.index)('idx_cats_category').on(t.category),
     (0, mysql_core_1.index)('idx_cats_category_rarity_rank').on(t.category, t.rarityRank),
+    (0, mysql_core_1.index)('idx_cats_rarity_order').on(t.rarityUnranked, t.rarityRank, t.catNumber),
+    (0, mysql_core_1.index)('idx_cats_category_rarity_order').on(t.category, t.rarityUnranked, t.rarityRank, t.catNumber),
 ]);
 //# sourceMappingURL=cats.js.map

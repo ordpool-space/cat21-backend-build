@@ -19,13 +19,13 @@ const FETCH_TIMEOUT_MS = 15_000;
 let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
     constructor(configService) {
         this.logger = new common_1.Logger(ElectrsClientService_1.name);
-        this.baseUrl = configService.getOrThrow('ELECTRS_API_URL');
         this.socketPath = configService.get('ELECTRS_SOCKET_PATH') || undefined;
+        this.baseUrl = this.socketPath ? undefined : configService.getOrThrow('ELECTRS_API_URL');
     }
     request(path) {
         const socketPath = this.socketPath;
         if (!socketPath) {
-            return fetch(`${this.baseUrl}${path}`, {
+            return fetch(`${String(this.baseUrl)}${path}`, {
                 headers: { Accept: 'application/json' },
                 signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             });

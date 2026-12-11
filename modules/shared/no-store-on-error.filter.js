@@ -9,9 +9,21 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NoStoreOnErrorFilter = void 0;
+exports.NoStoreOnErrorFilter = exports.DB_BUSY_RETRY_AFTER_SECONDS = void 0;
+exports.isDatabaseBusy = isDatabaseBusy;
 const common_1 = require("@nestjs/common");
 const core_1 = require("@nestjs/core");
+const MARIADB_ER_STATEMENT_TIMEOUT = 1969;
+exports.DB_BUSY_RETRY_AFTER_SECONDS = 5;
+function isDatabaseBusy(exception) {
+    for (let e = exception, depth = 0; e instanceof Error && depth < 3; e = e.cause, depth++) {
+        if (e.message === 'Queue limit reached.')
+            return true;
+        if (e.errno === MARIADB_ER_STATEMENT_TIMEOUT)
+            return true;
+    }
+    return false;
+}
 let NoStoreOnErrorFilter = class NoStoreOnErrorFilter {
     constructor(httpAdapterHost) {
         this.httpAdapterHost = httpAdapterHost;
@@ -25,6 +37,11 @@ let NoStoreOnErrorFilter = class NoStoreOnErrorFilter {
             ? exception.getResponse()
             : { statusCode: 500, message: 'Internal server error' };
         httpAdapter.setHeader(response, 'Cache-Control', 'no-store');
+        if (!(exception instanceof common_1.HttpException) && isDatabaseBusy(exception)) {
+            httpAdapter.setHeader(response, 'Retry-After', String(exports.DB_BUSY_RETRY_AFTER_SECONDS));
+            httpAdapter.reply(response, { statusCode: 503, message: 'Database busy, try again shortly' }, 503);
+            return;
+        }
         httpAdapter.reply(response, body, status);
     }
 };

@@ -9,12 +9,14 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CatsService = void 0;
+exports.CatsService = exports.RARITY_ORDER = exports.SEARCH_CACHE_MAX_ENTRIES = exports.SEARCH_CACHE_TTL_MS = void 0;
+exports.searchFiltersKey = searchFiltersKey;
 exports.buildSearchWhere = buildSearchWhere;
 const common_1 = require("@nestjs/common");
 const drizzle_orm_1 = require("drizzle-orm");
 const ordpool_parser_1 = require("ordpool-parser");
 const cache_service_1 = require("../shared/cache/cache.service");
+const expiring_cache_1 = require("../shared/cache/expiring-cache");
 const categories_1 = require("../shared/categories");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const cats_1 = require("../shared/drizzle/schema/cats");
@@ -25,12 +27,30 @@ const RARITY_THRESHOLDS = {
     top1k: 1000,
 };
 const SYNC_STALL_SECONDS = 300;
+exports.SEARCH_CACHE_TTL_MS = 60_000;
+exports.SEARCH_CACHE_MAX_ENTRIES = 1_000;
+const SEARCH_FIELDS = [
+    'eyes', 'pose', 'expression', 'pattern', 'background', 'crown',
+    'glasses', 'category', 'gender', 'color', 'genesis', 'rarity',
+];
+function searchFiltersKey(filters) {
+    return SEARCH_FIELDS
+        .map((field) => {
+        const values = filters[field];
+        return values && values.length > 0 ? `${field}=${[...new Set(values)].sort().join(',')}` : '';
+    })
+        .filter((part) => part !== '')
+        .join('&');
+}
+exports.RARITY_ORDER = [cats_1.cats.rarityUnranked, cats_1.cats.rarityRank, cats_1.cats.catNumber];
 let CatsService = class CatsService {
     constructor(drizzle, cache, sync) {
         this.drizzle = drizzle;
         this.cache = cache;
         this.sync = sync;
         this.startedAt = Date.now();
+        this.searchSummaries = new expiring_cache_1.ExpiringCache(exports.SEARCH_CACHE_TTL_MS, exports.SEARCH_CACHE_MAX_ENTRIES);
+        this.searchPages = new expiring_cache_1.ExpiringCache(exports.SEARCH_CACHE_TTL_MS, exports.SEARCH_CACHE_MAX_ENTRIES);
     }
     getHealth() {
         return {
@@ -173,10 +193,13 @@ let CatsService = class CatsService {
         const total = this.cache.getTotalCatCount();
         if (sort === 'rarity') {
             const offset = (currentPage - 1) * itemsPerPage;
+            if (offset >= total) {
+                return { catNumbers: [], total, currentPage, itemsPerPage };
+            }
             const rows = await this.drizzle.db
                 .select({ catNumber: cats_1.cats.catNumber })
                 .from(cats_1.cats)
-                .orderBy((0, drizzle_orm_1.sql) `${cats_1.cats.rarityRank} IS NULL`, cats_1.cats.rarityRank, cats_1.cats.catNumber)
+                .orderBy(...exports.RARITY_ORDER)
                 .limit(itemsPerPage)
                 .offset(offset);
             return {
@@ -198,28 +221,39 @@ let CatsService = class CatsService {
         await this.ensureTotalsPrimed();
         const where = buildSearchWhere(filters);
         const offset = (currentPage - 1) * itemsPerPage;
+        const filtersKey = searchFiltersKey(filters);
         const orderClause = sort === 'rarity'
-            ? [(0, drizzle_orm_1.sql) `${cats_1.cats.rarityRank} IS NULL`, cats_1.cats.rarityRank, cats_1.cats.catNumber]
+            ? exports.RARITY_ORDER
             : [(0, drizzle_orm_1.desc)(cats_1.cats.catNumber)];
-        const [[totalRow], rows, facets] = await Promise.all([
-            this.drizzle.db.select({ count: (0, drizzle_orm_1.count)() }).from(cats_1.cats).where(where),
-            this.drizzle.db
-                .select({ catNumber: cats_1.cats.catNumber })
-                .from(cats_1.cats)
-                .where(where)
-                .orderBy(...orderClause)
-                .limit(itemsPerPage)
-                .offset(offset),
-            this.searchFacets(filters),
+        const [summary, catNumbers] = await Promise.all([
+            this.searchSummaries.getOrLoad(filtersKey, async () => {
+                const [[totalRow], facets] = await Promise.all([
+                    this.drizzle.db.select({ count: (0, drizzle_orm_1.count)() }).from(cats_1.cats).where(where),
+                    this.searchFacets(filters),
+                ]);
+                return { total: totalRow.count, facets };
+            }),
+            this.searchPages.getOrLoad(`${filtersKey}|${sort}|${itemsPerPage}|${currentPage}`, async () => {
+                if (offset >= this.cache.getTotalCatCount())
+                    return [];
+                const rows = await this.drizzle.db
+                    .select({ catNumber: cats_1.cats.catNumber })
+                    .from(cats_1.cats)
+                    .where(where)
+                    .orderBy(...orderClause)
+                    .limit(itemsPerPage)
+                    .offset(offset);
+                return rows.map((r) => r.catNumber);
+            }),
         ]);
         const single = filters.category?.length === 1 ? filters.category[0] : null;
         const categoryTotal = single ? categoryPopulation(single, this.cache.getLastSyncedCatNumber()) : null;
         return {
-            catNumbers: rows.map((r) => r.catNumber),
-            total: totalRow.count,
+            catNumbers,
+            total: summary.total,
             currentPage,
             itemsPerPage,
-            facets,
+            facets: summary.facets,
             categoryTotal,
         };
     }

@@ -529,6 +529,25 @@ export declare const cats: import("drizzle-orm/mysql-core").MySqlTableWithColumn
             identity: undefined;
             generated: undefined;
         }, {}, {}>;
+        rarityUnranked: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "rarity_unranked";
+            tableName: "cats";
+            dataType: "boolean";
+            columnType: "MySqlBoolean";
+            data: boolean;
+            driverParam: number | boolean;
+            notNull: false;
+            hasDefault: true;
+            isPrimaryKey: false;
+            isAutoincrement: false;
+            hasRuntimeDefault: false;
+            enumValues: undefined;
+            baseColumn: never;
+            identity: undefined;
+            generated: {
+                type: "always";
+            };
+        }, {}, {}>;
     };
     dialect: "mysql";
 }>;

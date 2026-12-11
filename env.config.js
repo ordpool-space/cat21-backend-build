@@ -43,7 +43,6 @@ class EnvironmentVariables {
         this.HOST = '0.0.0.0';
         this.ORD_API_URL = 'https://ord.cat21.space';
         this.CORS_EXTRA_ORIGINS = '';
-        this.ELECTRS_API_URL = 'https://api.ordpool.space/api';
         this.BACKEND_NETWORK = 'mainnet';
     }
 }
@@ -82,6 +81,8 @@ __decorate([
     __metadata("design:type", String)
 ], EnvironmentVariables.prototype, "CORS_EXTRA_ORIGINS", void 0);
 __decorate([
+    (0, class_validator_1.ValidateIf)((env) => !env.ELECTRS_SOCKET_PATH),
+    (0, class_validator_1.IsDefined)({ message: 'ELECTRS_API_URL or ELECTRS_SOCKET_PATH must be set (the Esplora the backend reads)' }),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsUrl)(HTTP_URL),
     __metadata("design:type", String)

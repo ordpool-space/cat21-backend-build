@@ -12,17 +12,42 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CatsController = void 0;
+exports.CatsController = exports.SEARCH_REQUESTS_PER_MINUTE = exports.IMAGE_CACHE_ENTRIES = void 0;
+exports.redirectToCanonical = redirectToCanonical;
 const openapi = require("@nestjs/swagger");
 const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const throttler_1 = require("@nestjs/throttler");
 const sharp = require("sharp");
+const expiring_cache_1 = require("../shared/cache/expiring-cache");
 const categories_1 = require("../shared/categories");
 const cats_service_1 = require("./cats.service");
 const cat_dto_1 = require("./dto/cat.dto");
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immutable';
 const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
+exports.IMAGE_CACHE_ENTRIES = { svg: 300, webp: 2_000, social: 200 };
+function redirectToCanonical(request, reply, catNumber, file) {
+    const raw = request.params.catNumber;
+    const hasQuery = request.url.includes('?');
+    if (raw === String(catNumber) && !hasQuery)
+        return false;
+    reply
+        .code(308)
+        .header('Location', `/api/cat/${catNumber}/${file}`)
+        .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+        .send();
+    return true;
+}
+async function noStoreOnError(reply, work) {
+    try {
+        return await work;
+    }
+    catch (err) {
+        reply.header('Cache-Control', 'no-store');
+        throw err;
+    }
+}
+exports.SEARCH_REQUESTS_PER_MINUTE = 120;
 function cacheControlFor(cat) {
     const range = categories_1.CATEGORY_RANGES[cat.category];
     const closed = cat.value !== null &&
@@ -35,6 +60,9 @@ function cacheControlFor(cat) {
 let CatsController = class CatsController {
     constructor(catsService) {
         this.catsService = catsService;
+        this.svgs = new expiring_cache_1.ExpiringCache(Infinity, exports.IMAGE_CACHE_ENTRIES.svg);
+        this.webps = new expiring_cache_1.ExpiringCache(Infinity, exports.IMAGE_CACHE_ENTRIES.webp);
+        this.socialCards = new expiring_cache_1.ExpiringCache(Infinity, exports.IMAGE_CACHE_ENTRIES.social);
     }
     getHealth() {
         return this.catsService.getHealth();
@@ -72,72 +100,78 @@ let CatsController = class CatsController {
         reply.header('Cache-Control', cacheControlFor(cat));
         return cat;
     }
-    async loadCatSvgOrThrow(catNumber, reply) {
-        const svg = await this.catsService.getCatSvg(catNumber);
-        if (!svg) {
-            reply.header('Cache-Control', 'no-store');
-            throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
-        }
-        return svg;
+    catSvg(catNumber) {
+        return this.svgs.getOrLoad(catNumber, async () => {
+            const svg = await this.catsService.getCatSvg(catNumber);
+            if (!svg)
+                throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
+            return svg;
+        });
     }
-    async getCatSvg(catNumber, reply) {
-        const svg = await this.loadCatSvgOrThrow(catNumber, reply);
+    async getCatSvg(catNumber, request, reply) {
+        if (redirectToCanonical(request, reply, catNumber, 'image.svg'))
+            return;
+        const svg = await noStoreOnError(reply, this.catSvg(catNumber));
         return reply
             .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
             .header('Content-Type', 'image/svg+xml')
             .header('Content-Disposition', `inline; filename="cat21-${catNumber}.svg"`)
             .send(svg);
     }
-    async getCatWebp(catNumber, reply) {
-        const svg = await this.loadCatSvgOrThrow(catNumber, reply);
-        try {
-            const webp = await sharp(Buffer.from(svg))
-                .resize(440, 440)
-                .webp({ lossless: true })
-                .toBuffer();
-            return reply
-                .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
-                .header('Content-Type', 'image/webp')
-                .header('Content-Disposition', `inline; filename="cat21-${catNumber}.webp"`)
-                .send(webp);
-        }
-        catch {
-            reply.header('Cache-Control', 'no-store');
-            throw new common_1.InternalServerErrorException(`Failed to render image for cat #${catNumber}`);
-        }
+    async getCatWebp(catNumber, request, reply) {
+        if (redirectToCanonical(request, reply, catNumber, 'image.webp'))
+            return;
+        const webp = await noStoreOnError(reply, this.webps.getOrLoad(catNumber, async () => {
+            const svg = await this.catSvg(catNumber);
+            try {
+                return await sharp(Buffer.from(svg))
+                    .resize(440, 440)
+                    .webp({ lossless: true })
+                    .toBuffer();
+            }
+            catch {
+                throw new common_1.InternalServerErrorException(`Failed to render image for cat #${catNumber}`);
+            }
+        }));
+        return reply
+            .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+            .header('Content-Type', 'image/webp')
+            .header('Content-Disposition', `inline; filename="cat21-${catNumber}.webp"`)
+            .send(webp);
     }
-    async getCatSocialCard(catNumber, reply) {
-        const cat = await this.catsService.getCatByNumber(catNumber);
-        const svg = cat ? await this.catsService.getCatSvg(catNumber) : null;
-        if (!cat || !svg) {
-            reply.header('Cache-Control', 'no-store');
-            throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
-        }
-        const CARD_WIDTH = 1200;
-        const CARD_HEIGHT = 630;
-        const CAT_SIZE = 560;
-        const background = cat.backgroundColors?.[0] ?? '#ff9900';
-        try {
-            const catPng = await sharp(Buffer.from(svg))
-                .resize(CAT_SIZE, CAT_SIZE)
-                .png()
-                .toBuffer();
-            const card = await sharp({
-                create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 4, background },
-            })
-                .composite([{ input: catPng, gravity: 'center' }])
-                .png()
-                .toBuffer();
-            return reply
-                .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
-                .header('Content-Type', 'image/png')
-                .header('Content-Disposition', `inline; filename="cat21-${catNumber}-social.png"`)
-                .send(card);
-        }
-        catch {
-            reply.header('Cache-Control', 'no-store');
-            throw new common_1.InternalServerErrorException(`Failed to render social card for cat #${catNumber}`);
-        }
+    async getCatSocialCard(catNumber, request, reply) {
+        if (redirectToCanonical(request, reply, catNumber, 'social.png'))
+            return;
+        const card = await noStoreOnError(reply, this.socialCards.getOrLoad(catNumber, async () => {
+            const cat = await this.catsService.getCatByNumber(catNumber);
+            if (!cat)
+                throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
+            const svg = await this.catSvg(catNumber);
+            const CARD_WIDTH = 1200;
+            const CARD_HEIGHT = 630;
+            const CAT_SIZE = 560;
+            const background = cat.backgroundColors?.[0] ?? '#ff9900';
+            try {
+                const catPng = await sharp(Buffer.from(svg))
+                    .resize(CAT_SIZE, CAT_SIZE)
+                    .png()
+                    .toBuffer();
+                return await sharp({
+                    create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 4, background },
+                })
+                    .composite([{ input: catPng, gravity: 'center' }])
+                    .png()
+                    .toBuffer();
+            }
+            catch {
+                throw new common_1.InternalServerErrorException(`Failed to render social card for cat #${catNumber}`);
+            }
+        }));
+        return reply
+            .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+            .header('Content-Type', 'image/png')
+            .header('Content-Disposition', `inline; filename="cat21-${catNumber}-social.png"`)
+            .send(card);
     }
     async getCats(itemsPerPage, currentPage) {
         return this.catsService.getCats(Math.max(1, Math.min(itemsPerPage, 100)), Math.max(1, currentPage));
@@ -222,44 +256,50 @@ __decorate([
 ], CatsController.prototype, "getCatByTxHash", null);
 __decorate([
     (0, common_1.Get)('cat/:catNumber/image.svg'),
-    (0, swagger_1.ApiOperation)({ summary: 'Get cat SVG image', description: 'Returns the cat as an SVG image. The image is deterministically generated from the transaction and block hash.' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Get cat SVG image', description: 'Returns the cat as an SVG image. The image is deterministically generated from the transaction and block hash. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.' }),
     (0, swagger_1.ApiParam)({ name: 'catNumber', description: 'Cat number (0-based)', example: 0 }),
     (0, swagger_1.ApiProduces)('image/svg+xml'),
     (0, swagger_1.ApiOkResponse)({ description: 'SVG image of the cat' }),
+    (0, swagger_1.ApiPermanentRedirectResponse)({ description: 'Non-canonical URL: Location names /api/cat/<n>/image.svg' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'No cat found with this number' }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Res)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:paramtypes", [Number, Object, Object]),
     __metadata("design:returntype", Promise)
 ], CatsController.prototype, "getCatSvg", null);
 __decorate([
     (0, common_1.Get)('cat/:catNumber/image.webp'),
-    (0, swagger_1.ApiOperation)({ summary: 'Get cat WebP image', description: 'Returns the cat as a lossless WebP image (440x440). Optimized for gallery thumbnails.' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Get cat WebP image', description: 'Returns the cat as a lossless WebP image (440x440). Optimized for gallery thumbnails. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.' }),
     (0, swagger_1.ApiParam)({ name: 'catNumber', description: 'Cat number (0-based)', example: 0 }),
     (0, swagger_1.ApiProduces)('image/webp'),
     (0, swagger_1.ApiOkResponse)({ description: 'WebP image of the cat' }),
+    (0, swagger_1.ApiPermanentRedirectResponse)({ description: 'Non-canonical URL: Location names /api/cat/<n>/image.webp' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'No cat found with this number' }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Res)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:paramtypes", [Number, Object, Object]),
     __metadata("design:returntype", Promise)
 ], CatsController.prototype, "getCatWebp", null);
 __decorate([
     (0, common_1.Get)('cat/:catNumber/social.png'),
     (0, swagger_1.ApiOperation)({
         summary: 'Get cat social-share card',
-        description: 'Returns a 1200x630 PNG card sized for Open Graph / Twitter previews. The cat art is composited onto a full-bleed field of its own background colour, so a shared /cat/:catNumber link shows the specific cat instead of the generic site preview.',
+        description: 'Returns a 1200x630 PNG card sized for Open Graph / Twitter previews. The cat art is composited onto a full-bleed field of its own background colour, so a shared /cat/:catNumber link shows the specific cat instead of the generic site preview. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.',
     }),
     (0, swagger_1.ApiParam)({ name: 'catNumber', description: 'Cat number (0-based)', example: 0 }),
     (0, swagger_1.ApiProduces)('image/png'),
     (0, swagger_1.ApiOkResponse)({ description: '1200x630 PNG social-share card' }),
+    (0, swagger_1.ApiPermanentRedirectResponse)({ description: 'Non-canonical URL: Location names /api/cat/<n>/social.png' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'No cat found with this number' }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Res)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:paramtypes", [Number, Object, Object]),
     __metadata("design:returntype", Promise)
 ], CatsController.prototype, "getCatSocialCard", null);
 __decorate([
@@ -316,12 +356,17 @@ __decorate([
 ], CatsController.prototype, "randomCat", null);
 __decorate([
     (0, common_1.Get)('cats/search/:itemsPerPage/:currentPage'),
+    (0, common_1.UseGuards)(throttler_1.ThrottlerGuard),
+    (0, throttler_1.Throttle)({ default: { ttl: 60_000, limit: exports.SEARCH_REQUESTS_PER_MINUTE } }),
+    (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Rate limit exceeded: wait a minute and try again' }),
     (0, swagger_1.ApiOperation)({
         summary: 'Search cats by traits',
         description: 'Returns paginated cat numbers matching the supplied trait filters. ' +
             'Each filter accepts a comma-separated list of values (OR within a filter). ' +
             'Multiple filters are AND-combined. An empty filter (no query params) ' +
-            'returns the full result set, equivalent to /cats/numbers/.',
+            'returns the full result set, equivalent to /cats/numbers/. ' +
+            'Answers are cached for 60 seconds, so a cat minted in that window can be missing. ' +
+            'Rate-limited to 120 requests per minute per IP.',
     }),
     (0, swagger_1.ApiParam)({ name: 'itemsPerPage', description: 'Number of cats per page (max 100)', example: 48 }),
     (0, swagger_1.ApiParam)({ name: 'currentPage', description: 'Page number (1-based)', example: 1 }),

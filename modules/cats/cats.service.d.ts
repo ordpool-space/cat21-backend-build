@@ -1,4 +1,5 @@
 import { type SQL } from 'drizzle-orm';
+import { type MySqlColumn } from 'drizzle-orm/mysql-core';
 import { CacheService } from '../shared/cache/cache.service';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { SyncService } from '../sync/sync.service';
@@ -17,11 +18,67 @@ export interface SearchFilters {
     genesis?: string[];
     rarity?: string[];
 }
+export declare const SEARCH_CACHE_TTL_MS = 60000;
+export declare const SEARCH_CACHE_MAX_ENTRIES = 1000;
+export declare function searchFiltersKey(filters: SearchFilters): string;
+export declare const RARITY_ORDER: readonly [MySqlColumn<{
+    name: "rarity_unranked";
+    tableName: "cats";
+    dataType: "boolean";
+    columnType: "MySqlBoolean";
+    data: boolean;
+    driverParam: number | boolean;
+    notNull: false;
+    hasDefault: true;
+    isPrimaryKey: false;
+    isAutoincrement: false;
+    hasRuntimeDefault: false;
+    enumValues: undefined;
+    baseColumn: never;
+    identity: undefined;
+    generated: {
+        type: "always";
+    };
+}, {}, {}>, MySqlColumn<{
+    name: "rarity_rank";
+    tableName: "cats";
+    dataType: "number";
+    columnType: "MySqlInt";
+    data: number;
+    driverParam: string | number;
+    notNull: false;
+    hasDefault: false;
+    isPrimaryKey: false;
+    isAutoincrement: false;
+    hasRuntimeDefault: false;
+    enumValues: undefined;
+    baseColumn: never;
+    identity: undefined;
+    generated: undefined;
+}, {}, {}>, MySqlColumn<{
+    name: "cat_number";
+    tableName: "cats";
+    dataType: "number";
+    columnType: "MySqlInt";
+    data: number;
+    driverParam: string | number;
+    notNull: true;
+    hasDefault: false;
+    isPrimaryKey: false;
+    isAutoincrement: false;
+    hasRuntimeDefault: false;
+    enumValues: undefined;
+    baseColumn: never;
+    identity: undefined;
+    generated: undefined;
+}, {}, {}>];
 export declare class CatsService {
     private readonly drizzle;
     private readonly cache;
     private readonly sync;
     private readonly startedAt;
+    private readonly searchSummaries;
+    private readonly searchPages;
     constructor(drizzle: DrizzleService, cache: CacheService, sync: SyncService);
     getHealth(): HealthDto;
     getExtendedHealth(): Promise<ExtendedHealthDto>;
