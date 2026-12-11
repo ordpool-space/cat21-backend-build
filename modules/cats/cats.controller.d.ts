@@ -1,3 +1,4 @@
+import { OnModuleInit } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { CatsService } from './cats.service';
 import { CatDto, CatNumbersPaginatedResultDto, CatSearchQueryDto, CatSearchResultDto, CatsPaginatedResultDto, ExtendedHealthDto, FeeRateSampleDto, HealthDto, StatusDto } from './dto/cat.dto';
@@ -8,9 +9,12 @@ export declare const IMAGE_CACHE_ENTRIES: {
 };
 export declare function redirectToCanonical(request: FastifyRequest, reply: FastifyReply, catNumber: number, file: string): boolean;
 export declare const SEARCH_REQUESTS_PER_MINUTE = 120;
-export declare class CatsController {
+export declare class CatsController implements OnModuleInit {
     private readonly catsService;
+    private readonly logger;
     constructor(catsService: CatsService);
+    onModuleInit(): Promise<void>;
+    private assertRenderFonts;
     getHealth(): HealthDto;
     getExtendedHealth(reply: FastifyReply): Promise<ExtendedHealthDto>;
     getStatus(): Promise<StatusDto>;

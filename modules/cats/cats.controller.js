@@ -11,6 +11,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
+var CatsController_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CatsController = exports.SEARCH_REQUESTS_PER_MINUTE = exports.IMAGE_CACHE_ENTRIES = void 0;
 exports.redirectToCanonical = redirectToCanonical;
@@ -19,6 +20,7 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const throttler_1 = require("@nestjs/throttler");
 const sharp = require("sharp");
+const render_fonts_1 = require("../../render-fonts");
 const expiring_cache_1 = require("../shared/cache/expiring-cache");
 const categories_1 = require("../shared/categories");
 const cats_service_1 = require("./cats.service");
@@ -57,12 +59,23 @@ function cacheControlFor(cat) {
         cat.rarityCategoryTotal >= range[2];
     return closed ? IMMUTABLE_CACHE_CONTROL : CAT_DETAIL_CACHE_CONTROL;
 }
-let CatsController = class CatsController {
+let CatsController = CatsController_1 = class CatsController {
     constructor(catsService) {
         this.catsService = catsService;
+        this.logger = new common_1.Logger(CatsController_1.name);
         this.svgs = new expiring_cache_1.ExpiringCache(Infinity, exports.IMAGE_CACHE_ENTRIES.svg);
         this.webps = new expiring_cache_1.ExpiringCache(Infinity, exports.IMAGE_CACHE_ENTRIES.webp);
         this.socialCards = new expiring_cache_1.ExpiringCache(Infinity, exports.IMAGE_CACHE_ENTRIES.social);
+    }
+    async onModuleInit() {
+        if (!(await (0, render_fonts_1.renderFontsReady)())) {
+            this.logger.error('Text in cat images does not render as glyphs (render fonts missing): image.webp and social.png answer 503 until fixed');
+        }
+    }
+    async assertRenderFonts() {
+        if (!(await (0, render_fonts_1.renderFontsReady)())) {
+            throw new common_1.ServiceUnavailableException('Cat images cannot be rendered right now');
+        }
     }
     getHealth() {
         return this.catsService.getHealth();
@@ -122,6 +135,7 @@ let CatsController = class CatsController {
         if (redirectToCanonical(request, reply, catNumber, 'image.webp'))
             return;
         const webp = await noStoreOnError(reply, this.webps.getOrLoad(catNumber, async () => {
+            await this.assertRenderFonts();
             const svg = await this.catSvg(catNumber);
             try {
                 return await sharp(Buffer.from(svg))
@@ -146,6 +160,7 @@ let CatsController = class CatsController {
             const cat = await this.catsService.getCatByNumber(catNumber);
             if (!cat)
                 throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
+            await this.assertRenderFonts();
             const svg = await this.catSvg(catNumber);
             const CARD_WIDTH = 1200;
             const CARD_HEIGHT = 630;
@@ -276,6 +291,7 @@ __decorate([
     (0, swagger_1.ApiProduces)('image/webp'),
     (0, swagger_1.ApiOkResponse)({ description: 'WebP image of the cat' }),
     (0, swagger_1.ApiPermanentRedirectResponse)({ description: 'Non-canonical URL: Location names /api/cat/<n>/image.webp' }),
+    (0, swagger_1.ApiServiceUnavailableResponse)({ description: 'Text in cat images cannot render right now (render fonts missing); never cached' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'No cat found with this number' }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),
@@ -294,6 +310,7 @@ __decorate([
     (0, swagger_1.ApiProduces)('image/png'),
     (0, swagger_1.ApiOkResponse)({ description: '1200x630 PNG social-share card' }),
     (0, swagger_1.ApiPermanentRedirectResponse)({ description: 'Non-canonical URL: Location names /api/cat/<n>/social.png' }),
+    (0, swagger_1.ApiServiceUnavailableResponse)({ description: 'Text in cat images cannot render right now (render fonts missing); never cached' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'No cat found with this number' }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),
@@ -395,7 +412,7 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
 ], CatsController.prototype, "sampleCatsByFeeRate", null);
-exports.CatsController = CatsController = __decorate([
+exports.CatsController = CatsController = CatsController_1 = __decorate([
     (0, swagger_1.ApiTags)('api'),
     (0, common_1.Controller)('api'),
     __metadata("design:paramtypes", [cats_service_1.CatsService])
