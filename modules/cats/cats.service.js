@@ -15,6 +15,7 @@ exports.buildSearchWhere = buildSearchWhere;
 const common_1 = require("@nestjs/common");
 const drizzle_orm_1 = require("drizzle-orm");
 const ordpool_parser_1 = require("ordpool-parser");
+const render_fonts_1 = require("../../render-fonts");
 const cache_service_1 = require("../shared/cache/cache.service");
 const expiring_cache_1 = require("../shared/cache/expiring-cache");
 const categories_1 = require("../shared/categories");
@@ -81,11 +82,12 @@ let CatsService = class CatsService {
             ? Math.floor((now - syncHealth.lastSuccessAt.getTime()) / 1000)
             : null;
         const stalled = secondsSinceLastSuccess === null || secondsSinceLastSuccess > SYNC_STALL_SECONDS;
+        const imageText = (await (0, render_fonts_1.renderFontsReady)()) ? 'ok' : 'boxes';
         let status;
         if (!reachable) {
             status = 'down';
         }
-        else if (stalled) {
+        else if (stalled || imageText === 'boxes') {
             status = 'degraded';
         }
         else {
@@ -98,6 +100,7 @@ let CatsService = class CatsService {
             version: process.env.npm_package_version ?? '0.1.0',
             memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
             database: { reachable, latencyMs, error: dbError },
+            imageText,
             sync: {
                 lastSuccessAt: syncHealth.lastSuccessAt?.toISOString() ?? null,
                 lastErrorAt: syncHealth.lastErrorAt?.toISOString() ?? null,

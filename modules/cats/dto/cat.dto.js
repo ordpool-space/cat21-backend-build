@@ -533,13 +533,13 @@ __decorate([
 ], SyncHealthDto.prototype, "stalled", void 0);
 class ExtendedHealthDto {
     static _OPENAPI_METADATA_FACTORY() {
-        return { status: { required: true, enum: ["ok", "degraded", "down"] }, timestamp: { required: true, type: () => String }, uptimeSec: { required: true, type: () => Number }, version: { required: true, type: () => String }, memoryMB: { required: true, type: () => Number }, database: { required: true, type: () => require("./cat.dto").DatabaseHealthDto }, sync: { required: true, type: () => require("./cat.dto").SyncHealthDto }, cache: { required: true, type: () => require("./cat.dto").CacheStatsDto } };
+        return { status: { required: true, enum: ["ok", "degraded", "down"] }, timestamp: { required: true, type: () => String }, uptimeSec: { required: true, type: () => Number }, version: { required: true, type: () => String }, memoryMB: { required: true, type: () => Number }, database: { required: true, type: () => require("./cat.dto").DatabaseHealthDto }, imageText: { required: true, enum: ["ok", "boxes"] }, sync: { required: true, type: () => require("./cat.dto").SyncHealthDto }, cache: { required: true, type: () => require("./cat.dto").CacheStatsDto } };
     }
 }
 exports.ExtendedHealthDto = ExtendedHealthDto;
 __decorate([
     (0, swagger_1.ApiProperty)({
-        description: 'Rollup status: "ok" when DB is reachable and sync is fresh; "degraded" when DB is reachable but sync is stalled; "down" when the DB ping failed.',
+        description: 'Rollup status: "ok" when DB is reachable, sync is fresh and cat images render their text; "degraded" when DB is reachable but sync is stalled or imageText is "boxes"; "down" when the DB ping failed.',
         example: 'ok',
         enum: ['ok', 'degraded', 'down'],
     }),
@@ -565,6 +565,15 @@ __decorate([
     (0, swagger_1.ApiProperty)({ description: 'Result of a live SELECT 1 against the database', type: DatabaseHealthDto }),
     __metadata("design:type", DatabaseHealthDto)
 ], ExtendedHealthDto.prototype, "database", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({
+        description: 'Whether text in cat images renders as glyphs, checked once at boot by rendering a word in the two font families the cat SVGs use. ' +
+            '"ok": the bundled fonts work. "boxes": no usable font, letters would render as boxes, so image.webp and social.png answer 503 until fixed.',
+        example: 'ok',
+        enum: ['ok', 'boxes'],
+    }),
+    __metadata("design:type", String)
+], ExtendedHealthDto.prototype, "imageText", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({ description: 'Last sync cycle outcome and freshness signal', type: SyncHealthDto }),
     __metadata("design:type", SyncHealthDto)

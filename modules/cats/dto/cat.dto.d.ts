@@ -114,6 +114,7 @@ export declare class ExtendedHealthDto {
     version: string;
     memoryMB: number;
     database: DatabaseHealthDto;
+    imageText: 'ok' | 'boxes';
     sync: SyncHealthDto;
     cache: CacheStatsDto;
 }
