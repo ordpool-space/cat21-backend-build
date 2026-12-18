@@ -19,14 +19,14 @@ const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
 const array_utils_1 = require("../shared/array-utils");
 const backend_network_1 = require("../shared/backend-network");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
-const marketplace_errors_1 = require("../shared/marketplace-errors");
+const orderbook_errors_1 = require("../shared/orderbook-errors");
 const pagination_1 = require("../shared/pagination");
 const bids_1 = require("../shared/drizzle/schema/bids");
 const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive");
 const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
-const MARKETPLACE_FLOOR_SATS = 1_000;
+const ORDERBOOK_FLOOR_SATS = 1_000;
 let BidsService = BidsService_1 = class BidsService {
     constructor(drizzle, ordClient, electrsClient) {
         this.drizzle = drizzle;
@@ -52,10 +52,10 @@ let BidsService = BidsService_1 = class BidsService {
                 detail: `headlineCatNumber ${dto.headlineCatNumber} is not a member of cats [${dto.cats.join(',')}]`,
             });
         }
-        if (dto.bidSats < MARKETPLACE_FLOOR_SATS) {
+        if (dto.bidSats < ORDERBOOK_FLOOR_SATS) {
             throw new common_1.BadRequestException({
-                code: 'bid-below-marketplace-floor',
-                detail: `bidSats=${dto.bidSats} is below the marketplace floor of ${MARKETPLACE_FLOOR_SATS} sats. ` +
+                code: 'bid-below-orderbook-floor',
+                detail: `bidSats=${dto.bidSats} is below the orderbook floor of ${ORDERBOOK_FLOOR_SATS} sats. ` +
                     'Very-low-price bids are rejected as spam.',
             });
         }
@@ -95,7 +95,7 @@ let BidsService = BidsService_1 = class BidsService {
             });
         }
         const sdkNetwork = (0, backend_network_1.toSdkNetwork)(dto.network);
-        const sdkResult = (0, cat21_validation_1.validateCat21BuyOfferPsbt)({
+        const sdkResult = (0, cat21_validation_1.validateCat21BidPsbt)({
             psbt: psbtBytes,
             expectedSellerUtxo: { txid: dto.catTxid, vout: dto.catVout },
             floorPriceSats: 0,
@@ -134,7 +134,7 @@ let BidsService = BidsService_1 = class BidsService {
             }
             prevouts.set(`${inpTxid}:${inpVout}`, pv);
         }
-        const sigResult = (0, cat21_validation_1.verifyOfferInputSignatures)(psbtBytes, prevouts);
+        const sigResult = (0, cat21_validation_1.verifyBidInputSignatures)(psbtBytes, prevouts);
         if (!sigResult.ok) {
             throw new common_1.BadRequestException({
                 code: `psbt-${sigResult.reason}`,
@@ -156,18 +156,7 @@ let BidsService = BidsService_1 = class BidsService {
             }
         }
         const unconfirmedFunding = await this.readUnconfirmedFunding(tx);
-        let liveCats;
-        try {
-            liveCats = await this.ordClient.getCatsAtOutput(dto.catTxid, dto.catVout);
-        }
-        catch (err) {
-            this.logger.warn(`ord /output lookup failed for ${dto.catTxid}:${dto.catVout}: ${err instanceof Error ? err.message : err}`);
-            (0, marketplace_errors_1.throwOrdLookupFailed)();
-        }
-        if (liveCats === null || liveCats.length === 0) {
-            (0, marketplace_errors_1.throwCatNotFound)(`UTXO ${dto.catTxid}:${dto.catVout} carries no cats on ord (already spent, unknown, ` +
-                'or never held a cat).');
-        }
+        const liveCats = await (0, orderbook_errors_1.readLiveCatsOrThrow)(this.ordClient, this.logger, dto.catTxid, dto.catVout, '');
         if (!(0, array_utils_1.catsArraysEqual)(liveCats, dto.cats)) {
             throw new common_1.BadRequestException({
                 code: 'cats-bundle-drift',

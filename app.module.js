@@ -16,7 +16,7 @@ const env_config_1 = require("./env.config");
 const drizzle_module_1 = require("./modules/shared/drizzle/drizzle.module");
 const bids_module_1 = require("./modules/bids/bids.module");
 const cats_module_1 = require("./modules/cats/cats.module");
-const listings_module_1 = require("./modules/listings/listings.module");
+const asks_module_1 = require("./modules/asks/asks.module");
 const sync_module_1 = require("./modules/sync/sync.module");
 const throttle_tracker_1 = require("./modules/shared/throttle-tracker");
 let AppModule = class AppModule {
@@ -31,7 +31,7 @@ exports.AppModule = AppModule = __decorate([
             drizzle_module_1.DrizzleModule,
             cats_module_1.CatsModule,
             sync_module_1.SyncModule,
-            listings_module_1.ListingsModule,
+            asks_module_1.AsksModule,
             bids_module_1.BidsModule,
         ],
         controllers: [app_controller_1.AppController],

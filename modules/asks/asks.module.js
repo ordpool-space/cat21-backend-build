@@ -6,22 +6,22 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ListingsModule = void 0;
+exports.AsksModule = void 0;
 const common_1 = require("@nestjs/common");
 const drizzle_module_1 = require("../shared/drizzle/drizzle.module");
 const sync_module_1 = require("../sync/sync.module");
-const listings_controller_1 = require("./listings.controller");
-const listings_archiver_1 = require("./listings.archiver");
-const listings_service_1 = require("./listings.service");
-let ListingsModule = class ListingsModule {
+const asks_controller_1 = require("./asks.controller");
+const asks_archiver_1 = require("./asks.archiver");
+const asks_service_1 = require("./asks.service");
+let AsksModule = class AsksModule {
 };
-exports.ListingsModule = ListingsModule;
-exports.ListingsModule = ListingsModule = __decorate([
+exports.AsksModule = AsksModule;
+exports.AsksModule = AsksModule = __decorate([
     (0, common_1.Module)({
         imports: [drizzle_module_1.DrizzleModule, sync_module_1.SyncModule],
-        controllers: [listings_controller_1.ListingsController],
-        providers: [listings_service_1.ListingsService, listings_archiver_1.ListingsArchiver],
-        exports: [listings_service_1.ListingsService],
+        controllers: [asks_controller_1.AsksController],
+        providers: [asks_service_1.AsksService, asks_archiver_1.AsksArchiver],
+        exports: [asks_service_1.AsksService],
     })
-], ListingsModule);
-//# sourceMappingURL=listings.module.js.map
+], AsksModule);
+//# sourceMappingURL=asks.module.js.map

@@ -168,7 +168,7 @@ __decorate([
     __metadata("design:type", Number)
 ], CatDto.prototype, "catNumber", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'Transaction hash (hex) where the CAT-21 ordinal was minted', example: '98316dcb21daaa221865208fe0323616ee6dd84e6020b78bc6908e914ac03892' }),
+    (0, swagger_1.ApiProperty)({ description: 'Transaction hash (hex) where the cat was minted', example: '98316dcb21daaa221865208fe0323616ee6dd84e6020b78bc6908e914ac03892' }),
     __metadata("design:type", String)
 ], CatDto.prototype, "txHash", void 0);
 __decorate([
@@ -176,7 +176,7 @@ __decorate([
     __metadata("design:type", String)
 ], CatDto.prototype, "blockHash", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'Block height where the CAT-21 ordinal was minted', example: 824205 }),
+    (0, swagger_1.ApiProperty)({ description: 'Block height where the cat was minted', example: 824205 }),
     __metadata("design:type", Number)
 ], CatDto.prototype, "blockHeight", void 0);
 __decorate([

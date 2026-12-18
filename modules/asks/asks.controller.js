@@ -12,24 +12,24 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ListingsController = void 0;
+exports.AsksController = void 0;
 const openapi = require("@nestjs/swagger");
 const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const throttler_1 = require("@nestjs/throttler");
 const cat21_session_guard_1 = require("../shared/cat21-session.guard");
-const create_listing_dto_1 = require("./dto/create-listing.dto");
-const listing_dto_1 = require("./dto/listing.dto");
-const listings_service_1 = require("./listings.service");
-const SINGLE_LISTING_CACHE_CONTROL = 'public, max-age=60, s-maxage=60';
+const create_ask_dto_1 = require("./dto/create-ask.dto");
+const ask_dto_1 = require("./dto/ask.dto");
+const asks_service_1 = require("./asks.service");
+const SINGLE_ASK_CACHE_CONTROL = 'public, max-age=60, s-maxage=60';
 const NO_STORE = 'no-store';
-let ListingsController = class ListingsController {
-    constructor(listings) {
-        this.listings = listings;
+let AsksController = class AsksController {
+    constructor(asks) {
+        this.asks = asks;
     }
     async create(dto, sessionAddress, reply) {
         try {
-            const created = await this.listings.create(dto, sessionAddress);
+            const created = await this.asks.create(dto, sessionAddress);
             reply.header('Cache-Control', NO_STORE);
             return created;
         }
@@ -39,40 +39,40 @@ let ListingsController = class ListingsController {
         }
     }
     async findByCatNumber(catNumber, reply) {
-        const listing = await this.listings.findByCatNumber(catNumber);
-        if (!listing) {
+        const ask = await this.asks.findByCatNumber(catNumber);
+        if (!ask) {
             reply.header('Cache-Control', NO_STORE);
             return null;
         }
-        reply.header('Cache-Control', SINGLE_LISTING_CACHE_CONTROL);
-        return listing;
+        reply.header('Cache-Control', SINGLE_ASK_CACHE_CONTROL);
+        return ask;
     }
     async findPaginated(itemsPerPage, currentPage) {
-        return this.listings.findPaginated(itemsPerPage, currentPage);
+        return this.asks.findPaginated(itemsPerPage, currentPage);
     }
     async delete(catNumber, sessionAddress, reply) {
-        await this.listings.cancelByCatNumberIfOwnedBy(catNumber, sessionAddress);
+        await this.asks.cancelByCatNumberIfOwnedBy(catNumber, sessionAddress);
         reply.header('Cache-Control', NO_STORE);
     }
 };
-exports.ListingsController = ListingsController;
+exports.AsksController = AsksController;
 __decorate([
     (0, common_1.Post)(),
     (0, common_1.HttpCode)(201),
     (0, throttler_1.Throttle)({ default: { limit: 5, ttl: 60_000 } }),
     (0, common_1.UseGuards)(cat21_session_guard_1.Cat21SessionGuard, throttler_1.ThrottlerGuard),
     (0, swagger_1.ApiOperation)({
-        summary: 'Create or overwrite a cat listing',
+        summary: 'Create or overwrite a cat ask',
         description: "Publishes a sell intent to the CAT-21 orderbook. Authentication is header-based " +
             "via the Cat21SessionGuard (X-Cat21-Session-Address / -Valid-Until / -Signature). " +
             "The session address must match `dto.ordinalsAddress`. The server cross-checks " +
             "with ord that the address really owns cat #`catNumber` at outpoint `catTxid:catVout` " +
             "RIGHT NOW. Any tamper is rejected with a specific error code. cat_number is unique " +
-            "(re-POSTing for a cat OVERWRITES the previous listing, the price change flow). " +
+            "(re-POSTing for a cat OVERWRITES the previous ask, the price change flow). " +
             "Rate-limited to 5/min/IP.",
     }),
-    (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Exceeded 5 listing publishes per minute per IP.' }),
-    (0, swagger_1.ApiCreatedResponse)({ type: listing_dto_1.ListingDto }),
+    (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Exceeded 5 ask publishes per minute per IP.' }),
+    (0, swagger_1.ApiCreatedResponse)({ type: ask_dto_1.AskDto }),
     (0, swagger_1.ApiBadRequestResponse)({
         description: 'Rejection with a code:\n' +
             '- `network-mismatch`: DTO network doesn\'t match this backend\'s deployment\n' +
@@ -89,17 +89,17 @@ __decorate([
     __param(1, (0, cat21_session_guard_1.Cat21SessionAddress)()),
     __param(2, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [create_listing_dto_1.CreateListingDto, String, Object]),
+    __metadata("design:paramtypes", [create_ask_dto_1.CreateAskDto, String, Object]),
     __metadata("design:returntype", Promise)
-], ListingsController.prototype, "create", null);
+], AsksController.prototype, "create", null);
 __decorate([
     (0, common_1.Get)('cat/:catNumber'),
     (0, swagger_1.ApiOperation)({
-        summary: 'Get the active listing for a cat',
-        description: 'Returns the active seller-signed listing for cat #catNumber, or null if the cat is ' +
+        summary: 'Get the active ask for a cat',
+        description: 'Returns the active seller-signed ask for cat #catNumber, or null if the cat is ' +
             'not currently listed. "Not listed" is a normal state, so it answers 200, not an error. ' +
             'External clients can re-verify the returned signature offline via ordpool-sdk ' +
-            '`verifyListingSignature`, with no trust in cat21-indexer required.',
+            '`verifyAskSignature`, with no trust in cat21-indexer required.',
     }),
     (0, swagger_1.ApiParam)({
         name: 'catNumber',
@@ -107,24 +107,24 @@ __decorate([
         example: 42,
         schema: { type: 'integer', minimum: 0 },
     }),
-    (0, swagger_1.ApiExtraModels)(listing_dto_1.ListingDto),
+    (0, swagger_1.ApiExtraModels)(ask_dto_1.AskDto),
     (0, swagger_1.ApiOkResponse)({
-        description: 'The active listing, or null when the cat is not listed.',
-        schema: { allOf: [{ $ref: (0, swagger_1.getSchemaPath)(listing_dto_1.ListingDto) }], nullable: true },
+        description: 'The active ask, or null when the cat is not listed.',
+        schema: { allOf: [{ $ref: (0, swagger_1.getSchemaPath)(ask_dto_1.AskDto) }], nullable: true },
     }),
     __param(0, (0, common_1.Param)('catNumber', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Number, Object]),
     __metadata("design:returntype", Promise)
-], ListingsController.prototype, "findByCatNumber", null);
+], AsksController.prototype, "findByCatNumber", null);
 __decorate([
     (0, common_1.Get)(':itemsPerPage/:currentPage'),
     (0, swagger_1.ApiOperation)({
         summary: 'Browse the CAT-21 orderbook',
-        description: 'Paginated feed of all active listings, most-recently-signed first. Bounded at ' +
+        description: 'Paginated feed of all active asks, most-recently-signed first. Bounded at ' +
             '100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes ' +
-            'per listing/archive).',
+            'per ask/archive).',
     }),
     (0, swagger_1.ApiParam)({
         name: 'itemsPerPage',
@@ -138,23 +138,23 @@ __decorate([
         example: 1,
         schema: { type: 'integer', minimum: 1 },
     }),
-    (0, swagger_1.ApiOkResponse)({ type: listing_dto_1.PaginatedListingsDto }),
+    (0, swagger_1.ApiOkResponse)({ type: ask_dto_1.PaginatedAsksDto }),
     __param(0, (0, common_1.Param)('itemsPerPage', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('currentPage', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Number, Number]),
     __metadata("design:returntype", Promise)
-], ListingsController.prototype, "findPaginated", null);
+], AsksController.prototype, "findPaginated", null);
 __decorate([
     (0, common_1.Delete)('cat/:catNumber'),
     (0, common_1.HttpCode)(204),
     (0, common_1.UseGuards)(cat21_session_guard_1.Cat21SessionGuard, throttler_1.ThrottlerGuard),
     (0, throttler_1.Throttle)({ default: { limit: 30, ttl: 60_000 } }),
     (0, swagger_1.ApiOperation)({
-        summary: 'Withdraw a listing (seller unlists)',
-        description: 'Removes the listing for cat #catNumber from the open orderbook iff the session token ' +
-            "proves control of the listing's `ordinalsAddress`; the row is kept in the orderbook " +
-            'archive as `cancelled`. The archiver uses ListingsService directly and is ' +
+        summary: 'Withdraw an ask (seller unlists)',
+        description: 'Removes the ask for cat #catNumber from the open orderbook iff the session token ' +
+            "proves control of the ask's `ordinalsAddress`; the row is kept in the orderbook " +
+            'archive as `cancelled`. The archiver uses AsksService directly and is ' +
             "unaffected by this route's auth.",
     }),
     (0, swagger_1.ApiNoContentResponse)({ description: 'Withdrawn (or already absent; a wrong-owner request also 204s without leaking whether the row existed).' }),
@@ -164,10 +164,10 @@ __decorate([
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Number, String, Object]),
     __metadata("design:returntype", Promise)
-], ListingsController.prototype, "delete", null);
-exports.ListingsController = ListingsController = __decorate([
-    (0, swagger_1.ApiTags)('listings'),
-    (0, common_1.Controller)('api/v1/listings'),
-    __metadata("design:paramtypes", [listings_service_1.ListingsService])
-], ListingsController);
-//# sourceMappingURL=listings.controller.js.map
+], AsksController.prototype, "delete", null);
+exports.AsksController = AsksController = __decorate([
+    (0, swagger_1.ApiTags)('asks'),
+    (0, common_1.Controller)('api/v1/asks'),
+    __metadata("design:paramtypes", [asks_service_1.AsksService])
+], AsksController);
+//# sourceMappingURL=asks.controller.js.map

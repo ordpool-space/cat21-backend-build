@@ -67,7 +67,7 @@ __decorate([
 __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Headline cat number for display (member of `cats`). Same presentational choice as ' +
-            'listings: usually min(cats) but bid UIs may choose any bundle member.',
+            'asks: usually min(cats) but bid UIs may choose any bundle member.',
         example: 42,
         minimum: 0,
     }),
@@ -130,7 +130,7 @@ __decorate([
             'the seller signs it at accept time). Inputs 1..N are buyer-owned, SIGHASH_ALL-signed. ' +
             "Outputs are (0) cat → buyer ordinals, (1) sats → seller payment, (2) change → buyer " +
             "payment. This is the artifact the seller broadcasts; the buyer's Bitcoin signatures on " +
-            'inputs 1..N are the marketplace auth.',
+            'inputs 1..N are the orderbook auth.',
         example: 'cHNidP8BAP0Y...',
         maxLength: 32_768,
     }),

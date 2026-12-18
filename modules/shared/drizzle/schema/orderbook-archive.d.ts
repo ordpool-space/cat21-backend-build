@@ -1,10 +1,10 @@
-export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
-    name: "listings_archive";
+export declare const asksArchive: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
+    name: "asks_archive";
     schema: undefined;
     columns: {
         closeReason: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "close_reason";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: "sold" | "spent" | "cats-drift" | "funding-spent" | "funding-replaced" | "invalid-psbt" | "cancelled" | "superseded" | "unknown";
@@ -21,7 +21,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         settleTxid: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "settle_txid";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -38,7 +38,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         saleSats: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "sale_sats";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlBigInt53";
             data: number;
@@ -55,7 +55,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         settleBlockHeight: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "settle_block_height";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -72,7 +72,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         settleBlockTime: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "settle_block_time";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlBigInt53";
             data: number;
@@ -89,7 +89,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         openedAt: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "opened_at";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "date";
             columnType: "MySqlDateTime";
             data: Date;
@@ -106,7 +106,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         closedAt: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "closed_at";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "date";
             columnType: "MySqlDateTime";
             data: Date;
@@ -123,7 +123,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         createdAt: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "created_at";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "date";
             columnType: "MySqlDateTime";
             data: Date;
@@ -140,7 +140,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         network: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "network";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -157,7 +157,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         catNumber: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cat_number";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -174,7 +174,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         catsOnUtxo: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cats_on_utxo";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "custom";
             columnType: "MySqlCustomColumn";
             data: number[];
@@ -191,7 +191,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         headlineCatNumber: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "headline_cat_number";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -208,7 +208,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         askSats: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "ask_sats";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlBigInt53";
             data: number;
@@ -225,7 +225,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         payTo: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "pay_to";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -242,7 +242,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         catTxid: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cat_txid";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -259,7 +259,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         catVout: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cat_vout";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -276,7 +276,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         ordinalsAddress: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "ordinals_address";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -293,7 +293,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         signedAt: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "signed_at";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "number";
             columnType: "MySqlBigInt53";
             data: number;
@@ -310,7 +310,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         signature: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "signature";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -327,7 +327,7 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
         }, {}, {}>;
         id: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "id";
-            tableName: "listings_archive";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -342,9 +342,9 @@ export declare const listingsArchive: import("drizzle-orm/mysql-core").MySqlTabl
             identity: undefined;
             generated: undefined;
         }, {}, {}>;
-        listingId: import("drizzle-orm/mysql-core").MySqlColumn<{
-            name: "listing_id";
-            tableName: "listings_archive";
+        askId: import("drizzle-orm/mysql-core").MySqlColumn<{
+            name: "ask_id";
+            tableName: "asks_archive";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;

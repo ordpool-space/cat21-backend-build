@@ -8,25 +8,25 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var ListingsArchiver_1;
+var AsksArchiver_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ListingsArchiver = void 0;
+exports.AsksArchiver = void 0;
 const common_1 = require("@nestjs/common");
 const schedule_1 = require("@nestjs/schedule");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
-const listings_1 = require("../shared/drizzle/schema/listings");
+const asks_1 = require("../shared/drizzle/schema/asks");
 const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const orderbook_settle_1 = require("../shared/orderbook-settle");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
-const listings_service_1 = require("./listings.service");
-let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
-    constructor(drizzle, ordClient, listingsService, electrsClient) {
+const asks_service_1 = require("./asks.service");
+let AsksArchiver = AsksArchiver_1 = class AsksArchiver {
+    constructor(drizzle, ordClient, asksService, electrsClient) {
         this.drizzle = drizzle;
         this.ordClient = ordClient;
-        this.listingsService = listingsService;
+        this.asksService = asksService;
         this.electrsClient = electrsClient;
-        this.logger = new common_1.Logger(ListingsArchiver_1.name);
+        this.logger = new common_1.Logger(AsksArchiver_1.name);
         this.running = false;
         this.bootTimer = null;
     }
@@ -59,24 +59,24 @@ let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
     }
     async runArchiveInner() {
         const started = Date.now();
-        const failures = await (0, orderbook_settle_1.beginArchiveRun)(this.listingsService, this.electrsClient, this.logger);
+        const failures = await (0, orderbook_settle_1.beginArchiveRun)(this.asksService, this.electrsClient, this.logger);
         const tip = await this.electrsClient.getTipHeight();
         if (tip === 'unknown') {
             this.logger.warn('Archive: no tip height from electrs, closing nothing this run');
-            failures.throwIfAny(this.logger, 'Listings archive');
+            failures.throwIfAny(this.logger, 'Asks archive');
             return;
         }
-        const allListings = await this.drizzle.db.select().from(listings_1.listings);
-        if (allListings.length === 0) {
+        const allAsks = await this.drizzle.db.select().from(asks_1.asks);
+        if (allAsks.length === 0) {
             this.logger.debug('Archive: nothing to check');
-            failures.throwIfAny(this.logger, 'Listings archive');
+            failures.throwIfAny(this.logger, 'Asks archive');
             return;
         }
         let checked = 0;
         let archived = 0;
         let ordErrors = 0;
         let electrsDeferred = 0;
-        for (const row of allListings) {
+        for (const row of allAsks) {
             checked++;
             let current;
             try {
@@ -89,7 +89,7 @@ let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
             }
             if (current && current.txid === row.catTxid && current.vout === row.catVout)
                 continue;
-            await failures.attempt(`listing ${row.id} (cat #${row.catNumber})`, async () => {
+            await failures.attempt(`ask ${row.id} (cat #${row.catNumber})`, async () => {
                 const closure = await this.closureFor(row, tip);
                 if (closure === 'defer') {
                     electrsDeferred++;
@@ -102,7 +102,7 @@ let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
         }
         this.logger.log(`Archive: checked=${checked} archived=${archived} ordErrors=${ordErrors} ` +
             `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
-        failures.throwIfAny(this.logger, 'Listings archive');
+        failures.throwIfAny(this.logger, 'Asks archive');
     }
     async closureFor(row, tip) {
         const read = await (0, orderbook_settle_1.readCatUtxoSpend)(this.electrsClient, row.catTxid, row.catVout, tip);
@@ -110,30 +110,30 @@ let ListingsArchiver = ListingsArchiver_1 = class ListingsArchiver {
             return 'defer';
         if (read.kind === 'unspent')
             return (0, orderbook_closure_1.closureWithoutSettle)('unknown');
-        return (0, orderbook_settle_1.settleClosure)(read.spend, (0, orderbook_settle_1.listingSaleSats)(row, read.spend));
+        return (0, orderbook_settle_1.settleClosure)(read.spend, (0, orderbook_settle_1.askSaleSats)(row, read.spend));
     }
     async archiveIfUnchanged(row, closure, detail) {
-        const closed = await this.listingsService.archiveByIdIfUnchanged(row.id, row.signedAt, closure);
+        const closed = await this.asksService.archiveByIdIfUnchanged(row.id, row.signedAt, closure);
         if (closed) {
             this.logger.log(`Archive: closed cat #${row.catNumber} as ${closure.reason} — ${detail}`);
         }
         else {
-            this.logger.log(`Archive: cat #${row.catNumber} was re-listed since the snapshot, left open`);
+            this.logger.log(`Archive: cat #${row.catNumber} was asked again since the snapshot, left open`);
         }
     }
 };
-exports.ListingsArchiver = ListingsArchiver;
+exports.AsksArchiver = AsksArchiver;
 __decorate([
     (0, schedule_1.Cron)(schedule_1.CronExpression.EVERY_HOUR),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", Promise)
-], ListingsArchiver.prototype, "runArchive", null);
-exports.ListingsArchiver = ListingsArchiver = ListingsArchiver_1 = __decorate([
+], AsksArchiver.prototype, "runArchive", null);
+exports.AsksArchiver = AsksArchiver = AsksArchiver_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [drizzle_service_1.DrizzleService,
         ord_client_service_1.OrdClientService,
-        listings_service_1.ListingsService,
+        asks_service_1.AsksService,
         electrs_client_service_1.ElectrsClientService])
-], ListingsArchiver);
-//# sourceMappingURL=listings.archiver.js.map
+], AsksArchiver);
+//# sourceMappingURL=asks.archiver.js.map

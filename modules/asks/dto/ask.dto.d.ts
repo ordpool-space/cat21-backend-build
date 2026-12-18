@@ -1,4 +1,4 @@
-export declare class ListingDto {
+export declare class AskDto {
     id: string;
     catNumber: number;
     cats: number[];
@@ -12,9 +12,9 @@ export declare class ListingDto {
     signature: string;
     createdAt: string;
 }
-export declare class PaginatedListingsDto {
+export declare class PaginatedAsksDto {
     total: number;
     currentPage: number;
     itemsPerPage: number;
-    items: ListingDto[];
+    items: AskDto[];
 }

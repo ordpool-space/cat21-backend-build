@@ -1,12 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.listings = void 0;
-exports.listingColumns = listingColumns;
+exports.asks = void 0;
+exports.askColumns = askColumns;
 const node_crypto_1 = require("node:crypto");
 const mysql_core_1 = require("drizzle-orm/mysql-core");
 const json_column_1 = require("./json-column");
 const jsonNumberArray = (0, json_column_1.jsonColumn)();
-function listingColumns() {
+function askColumns() {
     return {
         network: (0, mysql_core_1.varchar)('network', { length: 16 }).notNull(),
         catNumber: (0, mysql_core_1.int)('cat_number').notNull(),
@@ -21,16 +21,16 @@ function listingColumns() {
         signature: (0, mysql_core_1.varchar)('signature', { length: 512 }).notNull(),
     };
 }
-exports.listings = (0, mysql_core_1.mysqlTable)('listings', {
+exports.asks = (0, mysql_core_1.mysqlTable)('asks', {
     id: (0, mysql_core_1.varchar)('id', { length: 36 }).primaryKey().$defaultFn(() => (0, node_crypto_1.randomUUID)()),
-    ...listingColumns(),
+    ...askColumns(),
     createdAt: (0, mysql_core_1.datetime)('created_at', { mode: 'date', fsp: 3 })
         .notNull()
         .$defaultFn(() => new Date()),
 }, (table) => [
-    (0, mysql_core_1.uniqueIndex)('listings_utxo_unique').on(table.network, table.catTxid, table.catVout),
-    (0, mysql_core_1.index)('idx_listings_outpoint').on(table.catTxid, table.catVout),
-    (0, mysql_core_1.index)('idx_listings_signed_at').on(table.signedAt),
-    (0, mysql_core_1.index)('idx_listings_headline_cat_number').on(table.headlineCatNumber),
+    (0, mysql_core_1.uniqueIndex)('asks_utxo_unique').on(table.network, table.catTxid, table.catVout),
+    (0, mysql_core_1.index)('idx_asks_outpoint').on(table.catTxid, table.catVout),
+    (0, mysql_core_1.index)('idx_asks_signed_at').on(table.signedAt),
+    (0, mysql_core_1.index)('idx_asks_headline_cat_number').on(table.headlineCatNumber),
 ]);
-//# sourceMappingURL=listings.js.map
+//# sourceMappingURL=asks.js.map

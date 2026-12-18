@@ -1,4 +1,4 @@
-export declare class CreateListingDto {
+export declare class CreateAskDto {
     catNumber: number;
     cats: number[];
     network: 'mainnet' | 'testnet3' | 'testnet4' | 'signet' | 'regtest';

@@ -3,7 +3,7 @@ import type { Logger } from '@nestjs/common';
 import type { OrderbookClosure } from './drizzle/schema/orderbook-closure';
 import { ArchiveFailures } from './archive-failures';
 export declare function spendSettlesBid(psbtBase64: string, spend: TxIo): boolean;
-export declare function listingSaleSats(listing: {
+export declare function askSaleSats(ask: {
     catTxid: string;
     catVout: number;
     payTo: string;

@@ -1,4 +1,4 @@
-export declare function listingColumns(): {
+export declare function askColumns(): {
     network: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"network", [string, ...string[]], 16>>;
     catNumber: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlIntBuilderInitial<"cat_number">>;
     catsOnUtxo: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlCustomColumnBuilder<{
@@ -18,13 +18,13 @@ export declare function listingColumns(): {
     signedAt: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlBigInt53BuilderInitial<"signed_at">>;
     signature: import("drizzle-orm").NotNull<import("drizzle-orm/mysql-core").MySqlVarCharBuilderInitial<"signature", [string, ...string[]], 512>>;
 };
-export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
-    name: "listings";
+export declare const asks: import("drizzle-orm/mysql-core").MySqlTableWithColumns<{
+    name: "asks";
     schema: undefined;
     columns: {
         createdAt: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "created_at";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "date";
             columnType: "MySqlDateTime";
             data: Date;
@@ -41,7 +41,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         network: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "network";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -58,7 +58,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         catNumber: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cat_number";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -75,7 +75,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         catsOnUtxo: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cats_on_utxo";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "custom";
             columnType: "MySqlCustomColumn";
             data: number[];
@@ -92,7 +92,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         headlineCatNumber: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "headline_cat_number";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -109,7 +109,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         askSats: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "ask_sats";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "number";
             columnType: "MySqlBigInt53";
             data: number;
@@ -126,7 +126,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         payTo: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "pay_to";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -143,7 +143,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         catTxid: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cat_txid";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -160,7 +160,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         catVout: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "cat_vout";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "number";
             columnType: "MySqlInt";
             data: number;
@@ -177,7 +177,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         ordinalsAddress: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "ordinals_address";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -194,7 +194,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         signedAt: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "signed_at";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "number";
             columnType: "MySqlBigInt53";
             data: number;
@@ -211,7 +211,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         signature: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "signature";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;
@@ -228,7 +228,7 @@ export declare const listings: import("drizzle-orm/mysql-core").MySqlTableWithCo
         }, {}, {}>;
         id: import("drizzle-orm/mysql-core").MySqlColumn<{
             name: "id";
-            tableName: "listings";
+            tableName: "asks";
             dataType: "string";
             columnType: "MySqlVarChar";
             data: string;

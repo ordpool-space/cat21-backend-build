@@ -16,7 +16,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 Object.defineProperty(exports, "__esModule", { value: true });
 __exportStar(require("./bids"), exports);
 __exportStar(require("./cats"), exports);
-__exportStar(require("./listings"), exports);
+__exportStar(require("./asks"), exports);
 __exportStar(require("./orderbook-archive"), exports);
 __exportStar(require("./orderbook-closure"), exports);
 //# sourceMappingURL=index.js.map

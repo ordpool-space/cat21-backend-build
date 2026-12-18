@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ORDERBOOK_CLOSE_CONFIRMATIONS = void 0;
 exports.spendSettlesBid = spendSettlesBid;
-exports.listingSaleSats = listingSaleSats;
+exports.askSaleSats = askSaleSats;
 exports.confirmationsAt = confirmationsAt;
 exports.closesOrder = closesOrder;
 exports.readCatUtxoSpend = readCatUtxoSpend;
@@ -43,16 +43,16 @@ function spendSettlesBid(psbtBase64, spend) {
     }
     return true;
 }
-function listingSaleSats(listing, spend) {
+function askSaleSats(ask, spend) {
     const catInput = spend.vin[0];
-    if (!catInput || catInput.txid !== listing.catTxid || catInput.vout !== listing.catVout)
+    if (!catInput || catInput.txid !== ask.catTxid || catInput.vout !== ask.catVout)
         return null;
     const [catOut, sellerOut] = spend.vout;
     if (!catOut || !sellerOut)
         return null;
     if (catOut.value !== catInput.prevoutValue)
         return null;
-    if (sellerOut.address !== listing.payTo)
+    if (sellerOut.address !== ask.payTo)
         return null;
     const price = sellerOut.value - catInput.prevoutValue;
     return price > 0 ? price : null;
