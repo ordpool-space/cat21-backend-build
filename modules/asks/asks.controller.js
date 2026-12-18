@@ -96,10 +96,9 @@ __decorate([
     (0, common_1.Get)('cat/:catNumber'),
     (0, swagger_1.ApiOperation)({
         summary: 'Get the active ask for a cat',
-        description: 'Returns the active seller-signed ask for cat #catNumber, or null if the cat is ' +
-            'not currently listed. "Not listed" is a normal state, so it answers 200, not an error. ' +
-            'External clients can re-verify the returned signature offline via ordpool-sdk ' +
-            '`verifyAskSignature`, with no trust in cat21-indexer required.',
+        description: 'Returns the active ask for cat #catNumber, or null if the cat is not currently ' +
+            'listed. "Not listed" is a normal state, so it answers 200, not an error. ' +
+            'The seller is authenticated by the Cat21 session token (a BIP-322 signature over the session message, not over this ask). At insert the server checks that the session address holds the UTXO (electrs) and that ord lists the submitted cats on it. `askSats` and `payTo` are what the seller submitted under that session; no signature covers them, so a client trusts cat21-indexer for them.',
     }),
     (0, swagger_1.ApiParam)({
         name: 'catNumber',
@@ -122,7 +121,7 @@ __decorate([
     (0, common_1.Get)(':itemsPerPage/:currentPage'),
     (0, swagger_1.ApiOperation)({
         summary: 'Browse the CAT-21 orderbook',
-        description: 'Paginated feed of all active asks, most-recently-signed first. Bounded at ' +
+        description: 'Paginated feed of all active asks, most recently listed first. Bounded at ' +
             '100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes ' +
             'per ask/archive).',
     }),
