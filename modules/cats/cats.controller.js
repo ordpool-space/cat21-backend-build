@@ -27,7 +27,7 @@ const cats_service_1 = require("./cats.service");
 const cat_dto_1 = require("./dto/cat.dto");
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immutable';
 const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
-exports.IMAGE_CACHE_ENTRIES = { svg: 300, webp: 2_000, social: 200 };
+exports.IMAGE_CACHE_ENTRIES = { svg: 1_000, webp: 200, social: 200 };
 function redirectToCanonical(request, reply, catNumber, file) {
     const raw = request.params.catNumber;
     const hasQuery = request.url.includes('?');

@@ -3,8 +3,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { CatsService } from './cats.service';
 import { CatDto, CatNumbersPaginatedResultDto, CatSearchQueryDto, CatSearchResultDto, CatsPaginatedResultDto, ExtendedHealthDto, FeeRateSampleDto, HealthDto, StatusDto } from './dto/cat.dto';
 export declare const IMAGE_CACHE_ENTRIES: {
-    readonly svg: 300;
-    readonly webp: 2000;
+    readonly svg: 1000;
+    readonly webp: 200;
     readonly social: 200;
 };
 export declare function redirectToCanonical(request: FastifyRequest, reply: FastifyReply, catNumber: number, file: string): boolean;
