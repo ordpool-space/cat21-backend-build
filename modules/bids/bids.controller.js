@@ -46,6 +46,10 @@ let BidsController = class BidsController {
         }
     }
     async findByOutpoint(catTxid, catVout, reply) {
+        if (!/^[0-9a-f]{64}$/.test(catTxid))
+            throw new common_1.BadRequestException('catTxid must be 64-char lowercase hex');
+        if (catVout < 0)
+            throw new common_1.BadRequestException('catVout must not be negative');
         const rows = await this.bids.findByOutpoint(this.bids.network, catTxid, catVout);
         reply.header('Cache-Control', SINGLE_BID_CACHE_CONTROL);
         return rows;
@@ -119,6 +123,7 @@ __decorate([
     (0, swagger_1.ApiParam)({ name: 'catTxid', description: 'Cat UTXO txid, lowercase 64-hex.' }),
     (0, swagger_1.ApiParam)({ name: 'catVout', description: 'Cat UTXO vout.', example: 0, schema: { type: 'integer', minimum: 0 } }),
     (0, swagger_1.ApiOkResponse)({ type: [bid_dto_1.BidDto] }),
+    (0, swagger_1.ApiBadRequestResponse)({ description: '`catTxid` is not 64 lowercase hex characters, or `catVout` is not a non-negative integer.' }),
     __param(0, (0, common_1.Param)('catTxid')),
     __param(1, (0, common_1.Param)('catVout', common_1.ParseIntPipe)),
     __param(2, (0, common_1.Res)({ passthrough: true })),
