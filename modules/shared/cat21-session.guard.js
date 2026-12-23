@@ -13,11 +13,17 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const cat21_session_1 = require("ordpool-sdk/cat21-session");
 const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
-const TIME_CODES = {
+const TEXT_CODES = {
+    'not-a-session-message': 'session-not-a-session-message',
+    'malformed-address': 'session-malformed-address',
     'malformed-timestamp': 'session-malformed-timestamp',
     'session-expired': 'session-expired',
     'session-too-far-in-future': 'session-too-far-in-future',
 };
+const SESSION_TEXTS = [
+    { build: cat21_session_1.buildCat21SessionMessage, read: cat21_session_1.readCat21SessionMessage },
+    { build: cat21_session_1.buildCat21SessionMessageV1, read: cat21_session_1.readCat21SessionMessageV1 },
+];
 let Cat21SessionGuard = Cat21SessionGuard_1 = class Cat21SessionGuard {
     constructor() {
         this.logger = new common_1.Logger(Cat21SessionGuard_1.name);
@@ -33,23 +39,28 @@ let Cat21SessionGuard = Cat21SessionGuard_1 = class Cat21SessionGuard {
                 detail: 'Requires X-Cat21-Session-Address, X-Cat21-Session-Valid-Until, and X-Cat21-Session-Signature headers.',
             });
         }
-        const validity = (0, cat21_session_1.checkSessionValidity)(validUntilIso, Date.now());
-        if (validity !== null) {
-            throw new common_1.UnauthorizedException({
-                code: TIME_CODES[validity],
-                detail: `X-Cat21-Session-Valid-Until: ${validity} (${validUntilIso}).`,
-            });
+        const nowMs = Date.now();
+        let refusal;
+        for (const { build, read } of SESSION_TEXTS) {
+            const message = build({ address, validUntilIso });
+            const session = read(message, nowMs);
+            if (!session.ok) {
+                throw new common_1.UnauthorizedException({
+                    code: TEXT_CODES[session.reason],
+                    detail: `X-Cat21-Session-Address or X-Cat21-Session-Valid-Until: ${session.reason} (${address}, ${validUntilIso}).`,
+                });
+            }
+            const result = (0, cat21_validation_1.verifyBip322Signature)({ address, message, signatureBase64 });
+            if (result.ok) {
+                req.cat21SessionAddress = address;
+                return true;
+            }
+            refusal ??= result;
         }
-        const message = (0, cat21_session_1.buildCat21SessionMessageV1)({ address, validUntilIso });
-        const result = (0, cat21_validation_1.verifyBip322Signature)({ address, message, signatureBase64 });
-        if (!result.ok) {
-            throw new common_1.UnauthorizedException({
-                code: `session-${result.reason}`,
-                detail: result.detail ?? `BIP-322 verify rejected: ${result.reason}`,
-            });
-        }
-        req.cat21SessionAddress = address;
-        return true;
+        throw new common_1.UnauthorizedException({
+            code: `session-${refusal?.reason}`,
+            detail: refusal?.detail ?? `BIP-322 verify rejected: ${refusal?.reason}`,
+        });
     }
 };
 exports.Cat21SessionGuard = Cat21SessionGuard;
@@ -65,7 +76,7 @@ exports.Cat21SessionAddress = (0, common_1.createParamDecorator)((_data, ctx) =>
     return addr;
 });
 function ApiSessionHeaders() {
-    return (0, common_1.applyDecorators)((0, swagger_1.ApiHeader)({ name: 'X-Cat21-Session-Address', required: true, description: 'Ordinals address the caller controls (the BIP-322 signer).' }), (0, swagger_1.ApiHeader)({ name: 'X-Cat21-Session-Valid-Until', required: true, description: 'ISO-8601 expiry the signature commits to (at most 7 days out).' }), (0, swagger_1.ApiHeader)({ name: 'X-Cat21-Session-Signature', required: true, description: 'base64 BIP-322 signature over the canonical session message.' }));
+    return (0, common_1.applyDecorators)((0, swagger_1.ApiHeader)({ name: 'X-Cat21-Session-Address', required: true, description: 'Ordinals address the caller controls (the BIP-322 signer).' }), (0, swagger_1.ApiHeader)({ name: 'X-Cat21-Session-Valid-Until', required: true, description: 'ISO-8601 expiry the signature commits to (at most 24 hours and 5 minutes ahead).' }), (0, swagger_1.ApiHeader)({ name: 'X-Cat21-Session-Signature', required: true, description: 'base64 BIP-322 signature over the canonical session message.' }));
 }
 function readHeader(req, name) {
     const v = req.headers[name];
