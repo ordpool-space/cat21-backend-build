@@ -459,7 +459,7 @@ __decorate([
 ], CacheStatsDto.prototype, "memoryHeapUsedMB", void 0);
 class HealthDto {
     static _OPENAPI_METADATA_FACTORY() {
-        return { status: { required: true, type: () => String }, timestamp: { required: true, type: () => String }, uptimeSec: { required: true, type: () => Number }, version: { required: true, type: () => String }, memoryMB: { required: true, type: () => Number }, cache: { required: true, type: () => require("./cat.dto").CacheStatsDto } };
+        return { status: { required: true, type: () => String }, timestamp: { required: true, type: () => String }, uptimeSec: { required: true, type: () => Number }, version: { required: true, type: () => String }, commit: { required: true, type: () => String, nullable: true }, memoryMB: { required: true, type: () => Number }, cache: { required: true, type: () => require("./cat.dto").CacheStatsDto } };
     }
 }
 exports.HealthDto = HealthDto;
@@ -479,6 +479,10 @@ __decorate([
     (0, swagger_1.ApiProperty)({ description: 'Backend version', example: '0.1.0' }),
     __metadata("design:type", String)
 ], HealthDto.prototype, "version", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({ description: 'Source commit this build was made from (first 8 characters). Null when the service does not run from a build artifact.', example: '34710fe3', type: String, nullable: true }),
+    __metadata("design:type", Object)
+], HealthDto.prototype, "commit", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({ description: 'Resident memory in MB', example: 85 }),
     __metadata("design:type", Number)

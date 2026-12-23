@@ -13,6 +13,11 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const cat21_session_1 = require("ordpool-sdk/cat21-session");
 const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
+const TIME_CODES = {
+    'malformed-timestamp': 'session-malformed-timestamp',
+    'session-expired': 'session-expired',
+    'session-too-far-in-future': 'session-too-far-in-future',
+};
 let Cat21SessionGuard = Cat21SessionGuard_1 = class Cat21SessionGuard {
     constructor() {
         this.logger = new common_1.Logger(Cat21SessionGuard_1.name);
@@ -31,11 +36,11 @@ let Cat21SessionGuard = Cat21SessionGuard_1 = class Cat21SessionGuard {
         const validity = (0, cat21_session_1.checkSessionValidity)(validUntilIso, Date.now());
         if (validity !== null) {
             throw new common_1.UnauthorizedException({
-                code: `session-${validity}`,
+                code: TIME_CODES[validity],
                 detail: `X-Cat21-Session-Valid-Until: ${validity} (${validUntilIso}).`,
             });
         }
-        const message = (0, cat21_session_1.buildCat21SessionMessage)({ address, validUntilIso });
+        const message = (0, cat21_session_1.buildCat21SessionMessageV1)({ address, validUntilIso });
         const result = (0, cat21_validation_1.verifyBip322Signature)({ address, message, signatureBase64 });
         if (!result.ok) {
             throw new common_1.UnauthorizedException({

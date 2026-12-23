@@ -92,6 +92,7 @@ export declare class HealthDto {
     timestamp: string;
     uptimeSec: number;
     version: string;
+    commit: string | null;
     memoryMB: number;
     cache: CacheStatsDto;
 }

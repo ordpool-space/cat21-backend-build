@@ -15,6 +15,7 @@ exports.buildSearchWhere = buildSearchWhere;
 const common_1 = require("@nestjs/common");
 const drizzle_orm_1 = require("drizzle-orm");
 const ordpool_parser_1 = require("ordpool-parser");
+const build_commit_1 = require("../../build-commit");
 const render_fonts_1 = require("../../render-fonts");
 const cache_service_1 = require("../shared/cache/cache.service");
 const expiring_cache_1 = require("../shared/cache/expiring-cache");
@@ -59,6 +60,7 @@ let CatsService = class CatsService {
             timestamp: new Date().toISOString(),
             uptimeSec: Math.floor((Date.now() - this.startedAt) / 1000),
             version: process.env.npm_package_version ?? '0.1.0',
+            commit: build_commit_1.BUILD_COMMIT,
             memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
             cache: this.cache.getStats(),
         };
