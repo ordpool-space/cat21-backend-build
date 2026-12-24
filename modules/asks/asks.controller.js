@@ -81,6 +81,7 @@ __decorate([
             '- `outpoint-lookup-failed`: electrs could not answer for the UTXO\n' +
             '- `ord-lookup-failed`: upstream ord unreachable\n' +
             '- `cat-not-found`: ord does not know this cat (or it sits at an unspendable output)\n' +
+            '- `invalid-pay-to`: payTo is not an address of this network\n' +
             '- `cats-bundle-drift`: signed cats bundle no longer matches the UTXO\n' +
             '- `not-current-owner`: session address is not the current on-chain owner\n' +
             '- `outpoint-mismatch`: cat has moved; re-submit against the current UTXO',

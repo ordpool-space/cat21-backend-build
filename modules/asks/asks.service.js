@@ -51,6 +51,12 @@ let AsksService = AsksService_1 = class AsksService {
                 detail: `catNumber ${dto.catNumber} is not a member of cats [${dto.cats.join(',')}]`,
             });
         }
+        if (!(0, backend_network_1.isAddressOf)(this.backendNetwork, dto.payTo)) {
+            throw new common_1.BadRequestException({
+                code: 'invalid-pay-to',
+                detail: `The payment address is not a valid ${this.backendNetwork} address.`,
+            });
+        }
         const tx = await this.electrsClient.getTxIo(dto.catTxid);
         if (tx === 'unknown') {
             throw new common_1.BadRequestException({
