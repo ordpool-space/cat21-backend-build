@@ -22,6 +22,28 @@ let ElectrsClientService = ElectrsClientService_1 = class ElectrsClientService {
         this.socketPath = configService.get('ELECTRS_SOCKET_PATH') || undefined;
         this.baseUrl = this.socketPath ? undefined : configService.getOrThrow('ELECTRS_API_URL');
     }
+    readingEachTxOnce() {
+        const view = Object.create(this);
+        const bodies = new Map();
+        view.request = async (path) => {
+            const known = bodies.get(path);
+            if (known)
+                return known;
+            const res = await this.request(path);
+            if (!res.ok || !/^\/tx\/[0-9a-f]{64}$/.test(path))
+                return res;
+            const body = await res.text();
+            const read = {
+                status: res.status,
+                ok: true,
+                json: async () => JSON.parse(body),
+                text: async () => body,
+            };
+            bodies.set(path, read);
+            return read;
+        };
+        return view;
+    }
     request(path) {
         const socketPath = this.socketPath;
         if (!socketPath) {

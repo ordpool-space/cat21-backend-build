@@ -10,7 +10,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var BidsArchiver_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.BidsArchiver = void 0;
+exports.BidsArchiver = exports.PARENT_LOOKUPS_PER_RUN = void 0;
 const common_1 = require("@nestjs/common");
 const schedule_1 = require("@nestjs/schedule");
 const base_1 = require("@scure/base");
@@ -22,6 +22,7 @@ const orderbook_settle_1 = require("../shared/orderbook-settle");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
 const bids_service_1 = require("./bids.service");
+exports.PARENT_LOOKUPS_PER_RUN = 25;
 let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
     constructor(drizzle, ordClient, electrsClient, bidsService) {
         this.drizzle = drizzle;
@@ -31,6 +32,7 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
         this.logger = new common_1.Logger(BidsArchiver_1.name);
         this.running = false;
         this.bootTimer = null;
+        this.nextParent = new Map();
     }
     onModuleInit() {
         this.bootTimer = setTimeout(() => {
@@ -81,6 +83,9 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
             arr.push(row);
             grouped.set(key, arr);
         }
+        const openIds = new Set(allBids.map((b) => b.id));
+        const nextParent = new Map([...this.nextParent].filter(([id]) => openIds.has(id)));
+        const reads = { tip, outspends: new Map(), deepSpends: new Map(), nextParent };
         let checked = 0;
         let archivedSellerSide = 0;
         let archivedBuyerSide = 0;
@@ -123,7 +128,7 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                 }
                 let buyerInputsAllLive;
                 try {
-                    buyerInputsAllLive = await this.checkBuyerInputsLive(row.psbtBase64, tip);
+                    buyerInputsAllLive = await this.checkBuyerInputsLive(row.psbtBase64, reads);
                 }
                 catch (err) {
                     this.logger.warn(`Archive: failed to parse PSBT for bid ${row.id}: ${err instanceof Error ? err.message : err}`);
@@ -136,19 +141,20 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                     archivedBuyerSide++;
                     continue;
                 }
-                const replaced = await this.replacedFundingTxid(row.unconfirmedFunding, tip);
+                const replaced = await this.replacedFundingTxid(row, reads);
                 if (replaced !== null) {
                     await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('funding-replaced'), `funding tx ${replaced} can never confirm: a confirmed tx spent one of its inputs`);
                     archivedBuyerSide++;
                 }
             }
         }
+        this.nextParent = reads.nextParent;
         this.logger.log(`Archive: checked=${checked} archivedSellerSide=${archivedSellerSide} ` +
             `archivedBuyerSide=${archivedBuyerSide} ordErrors=${ordErrors} ` +
             `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
         failures.throwIfAny(this.logger, 'Bids archive');
     }
-    async checkBuyerInputsLive(psbtBase64, tip) {
+    async checkBuyerInputsLive(psbtBase64, reads) {
         const bytes = base_1.base64.decode(psbtBase64);
         const tx = btc.Transaction.fromPSBT(bytes, {
             allowUnknowInput: true,
@@ -162,30 +168,56 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                 continue;
             const txid = base_1.hex.encode(inp.txid);
             const vout = inp.index ?? 0;
-            const outspend = await this.electrsClient.getSpendingTx(txid, vout);
+            const outspend = await this.readOutspend(txid, vout, reads);
             if (outspend === 'unknown' || !outspend.spent)
                 continue;
-            const spend = await this.electrsClient.getTxIo(outspend.txid);
-            if (spend === 'unknown' || spend === 'not-found')
-                continue;
-            if ((0, orderbook_settle_1.closesOrder)(spend, tip))
+            if (await this.isDeepSpend(outspend.txid, reads))
                 return false;
         }
         return true;
     }
-    async replacedFundingTxid(funding, tip) {
-        for (const f of funding ?? []) {
-            for (const parent of f.parents) {
-                const outspend = await this.electrsClient.getSpendingTx(parent.txid, parent.vout);
-                if (outspend === 'unknown' || !outspend.spent || outspend.txid === f.txid)
-                    continue;
-                const spend = await this.electrsClient.getTxIo(outspend.txid);
-                if (spend === 'unknown' || spend === 'not-found')
-                    continue;
-                if ((0, orderbook_settle_1.closesOrder)(spend, tip))
-                    return f.txid;
+    async readOutspend(txid, vout, reads) {
+        const key = `${txid}:${vout}`;
+        const known = reads.outspends.get(key);
+        if (known !== undefined)
+            return known;
+        const outspend = await this.electrsClient.getSpendingTx(txid, vout);
+        reads.outspends.set(key, outspend);
+        return outspend;
+    }
+    async isDeepSpend(txid, reads) {
+        const known = reads.deepSpends.get(txid);
+        if (known !== undefined)
+            return known;
+        const spend = await this.electrsClient.getTxIo(txid);
+        const deep = spend === 'unknown' || spend === 'not-found' ? null : (0, orderbook_settle_1.closesOrder)(spend, reads.tip);
+        reads.deepSpends.set(txid, deep);
+        return deep;
+    }
+    async replacedFundingTxid(row, reads) {
+        const parents = (row.unconfirmedFunding ?? []).flatMap((f) => f.parents.map((p) => ({ ...p, funding: f.txid })));
+        if (parents.length === 0)
+            return null;
+        const start = (this.nextParent.get(row.id) ?? 0) % parents.length;
+        const standing = new Set();
+        let lookups = 0;
+        let step = 0;
+        for (; step < parents.length && lookups < exports.PARENT_LOOKUPS_PER_RUN; step++) {
+            const parent = parents[(start + step) % parents.length];
+            if (standing.has(parent.funding))
+                continue;
+            lookups++;
+            const outspend = await this.readOutspend(parent.txid, parent.vout, reads);
+            if (outspend === 'unknown' || !outspend.spent)
+                continue;
+            if (outspend.txid === parent.funding) {
+                standing.add(parent.funding);
+                continue;
             }
+            if (await this.isDeepSpend(outspend.txid, reads))
+                return parent.funding;
         }
+        reads.nextParent.set(row.id, (start + step) % parents.length);
         return null;
     }
     async archiveRow(failures, row, closure, detail) {

@@ -5,6 +5,8 @@ import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidDto, PaginatedBidsDto } from './dto/bid.dto';
 import { CreateBidDto } from './dto/create-bid.dto';
+export declare const MAX_BUYER_INPUTS = 20;
+export declare const MAX_TRACKED_PARENTS = 100;
 export declare class BidsService {
     private readonly drizzle;
     private readonly ordClient;
@@ -14,8 +16,10 @@ export declare class BidsService {
     constructor(drizzle: DrizzleService, ordClient: OrdClientService, electrsClient: ElectrsClientService);
     get network(): BackendNetworkString;
     create(dto: CreateBidDto): Promise<BidDto>;
+    private replaceAndStore;
     private outpointPredicates;
     private inputOutpoint;
+    private buyerCoins;
     findByOutpoint(network: string, catTxid: string, catVout: number): Promise<BidDto[]>;
     findByOutpointAndBuyer(network: string, catTxid: string, catVout: number, buyerOrdinalsAddress: string): Promise<BidDto | null>;
     findPaginated(itemsPerPage: number, currentPage: number): Promise<PaginatedBidsDto>;

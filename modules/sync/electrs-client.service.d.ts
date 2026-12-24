@@ -8,6 +8,7 @@ export declare class ElectrsClientService {
     private readonly baseUrl;
     private readonly socketPath;
     constructor(configService: ConfigService);
+    readingEachTxOnce(): ElectrsClientService;
     private request;
     getOutpointStatus(txid: string, vout: number): Promise<OutpointStatus>;
     private fetchTx;
