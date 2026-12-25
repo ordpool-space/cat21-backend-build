@@ -11,18 +11,22 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var BidsArchiver_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BidsArchiver = exports.PARENT_LOOKUPS_PER_RUN = void 0;
+const node_crypto_1 = require("node:crypto");
 const common_1 = require("@nestjs/common");
 const schedule_1 = require("@nestjs/schedule");
 const base_1 = require("@scure/base");
 const btc = require("@scure/btc-signer");
+const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const bids_1 = require("../shared/drizzle/schema/bids");
 const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const orderbook_settle_1 = require("../shared/orderbook-settle");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
+const bid_prevouts_1 = require("./bid-prevouts");
 const bids_service_1 = require("./bids.service");
 exports.PARENT_LOOKUPS_PER_RUN = 25;
+const CLOSING_REASONS = new Set(['duplicate-input', 'inputs-below-outputs', 'fee-below-minimum']);
 let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
     constructor(drizzle, ordClient, electrsClient, bidsService) {
         this.drizzle = drizzle;
@@ -33,6 +37,7 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
         this.running = false;
         this.bootTimer = null;
         this.nextParent = new Map();
+        this.addsUp = new Map();
     }
     onModuleInit() {
         this.bootTimer = setTimeout(() => {
@@ -85,6 +90,9 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
         }
         const openIds = new Set(allBids.map((b) => b.id));
         const nextParent = new Map([...this.nextParent].filter(([id]) => openIds.has(id)));
+        for (const id of this.addsUp.keys())
+            if (!openIds.has(id))
+                this.addsUp.delete(id);
         const reads = { tip, outspends: new Map(), deepSpends: new Map(), nextParent };
         let checked = 0;
         let archivedSellerSide = 0;
@@ -153,6 +161,12 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                 const replaced = await this.replacedFundingTxid(row, reads);
                 if (replaced !== null) {
                     await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('funding-replaced'), `funding tx ${replaced} can never confirm: a confirmed tx spent one of its inputs`);
+                    archivedBuyerSide++;
+                    continue;
+                }
+                const unconfirmable = await this.whyUnconfirmable(row);
+                if (unconfirmable !== null) {
+                    await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('invalid-psbt'), unconfirmable);
                     archivedBuyerSide++;
                 }
             }
@@ -227,6 +241,28 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                 return parent.funding;
         }
         reads.nextParent.set(row.id, (start + step) % parents.length);
+        return null;
+    }
+    async whyUnconfirmable(row) {
+        const psbtHash = (0, node_crypto_1.createHash)('sha256').update(row.psbtBase64).digest('hex');
+        if (this.addsUp.get(row.id) === psbtHash)
+            return null;
+        const bytes = base_1.base64.decode(row.psbtBase64);
+        const tx = btc.Transaction.fromPSBT(bytes, { allowUnknowInput: true, allowUnknowOutput: true });
+        const read = await (0, bid_prevouts_1.readBidPrevouts)(this.electrsClient.readingEachTxOnce(), tx);
+        if ('missing' in read) {
+            this.logger.warn(`Archive: value of ${read.outpoint} is ${read.missing}, sums of bid ${row.id} not checked this run`);
+            return null;
+        }
+        const checked = (0, cat21_validation_1.verifyBidCanConfirm)(bytes, read.prevouts);
+        if (!checked.ok) {
+            const why = `${checked.reason}: ${checked.detail}`;
+            if (CLOSING_REASONS.has(checked.reason))
+                return why;
+            this.logger.warn(`Archive: sums of bid ${row.id} not checked, bid left open (${why})`);
+            return null;
+        }
+        this.addsUp.set(row.id, psbtHash);
         return null;
     }
     async archiveRow(failures, row, closure, detail) {

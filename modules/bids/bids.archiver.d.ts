@@ -13,6 +13,7 @@ export declare class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     private running;
     private bootTimer;
     private nextParent;
+    private addsUp;
     constructor(drizzle: DrizzleService, ordClient: OrdClientService, electrsClient: ElectrsClientService, bidsService: BidsService);
     onModuleInit(): void;
     onModuleDestroy(): void;
@@ -22,5 +23,6 @@ export declare class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     private readOutspend;
     private isDeepSpend;
     private replacedFundingTxid;
+    private whyUnconfirmable;
     private archiveRow;
 }

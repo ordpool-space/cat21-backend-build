@@ -10,7 +10,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var BidsService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.BidsService = exports.MAX_TRACKED_PARENTS = exports.MAX_BUYER_INPUTS = void 0;
+exports.BidsService = exports.MAX_BIDS_PER_OUTPOINT = exports.MAX_TRACKED_PARENTS = exports.MAX_BUYER_INPUTS = void 0;
 const node_crypto_1 = require("node:crypto");
 const common_1 = require("@nestjs/common");
 const base_1 = require("@scure/base");
@@ -29,10 +29,12 @@ const orderbook_archive_1 = require("../shared/drizzle/schema/orderbook-archive"
 const orderbook_closure_1 = require("../shared/drizzle/schema/orderbook-closure");
 const electrs_client_service_1 = require("../sync/electrs-client.service");
 const ord_client_service_1 = require("../sync/ord-client.service");
+const bid_prevouts_1 = require("./bid-prevouts");
 const bid_psbt_1 = require("./bid-psbt");
 const ORDERBOOK_FLOOR_SATS = 1_000;
 exports.MAX_BUYER_INPUTS = 20;
 exports.MAX_TRACKED_PARENTS = 100;
+exports.MAX_BIDS_PER_OUTPOINT = 100;
 const { unconfirmedFunding: _archiverOnly, ...LISTED_BID_COLUMNS } = (0, drizzle_orm_1.getTableColumns)(bids_1.bids);
 let BidsService = BidsService_1 = class BidsService {
     constructor(drizzle, ordClient, electrsClient) {
@@ -133,29 +135,21 @@ let BidsService = BidsService_1 = class BidsService {
             });
         }
         const chain = this.electrsClient.readingEachTxOnce();
-        const prevouts = new Map();
-        for (let i = 0; i < tx.inputsLength; i++) {
-            const op = this.inputOutpoint(tx, i);
-            if (!op)
-                continue;
-            const { txid: inpTxid, vout: inpVout } = op;
-            const pv = await chain.getPrevout(inpTxid, inpVout);
-            if (pv === 'not-found') {
-                throw new common_1.BadRequestException({
+        const read = await (0, bid_prevouts_1.readBidPrevouts)(chain, tx);
+        if ('missing' in read) {
+            throw new common_1.BadRequestException(read.missing === 'not-found'
+                ? {
                     code: 'psbt-buyer-input-unspendable',
-                    detail: `PSBT input ${i} (${inpTxid}:${inpVout}) is unspendable — the txid is unknown to ` +
+                    detail: `PSBT input ${read.input} (${read.outpoint}) is unspendable — the txid is unknown to ` +
                         'electrs (never broadcast / orphaned) or the vout is out of range.',
-                });
-            }
-            if (pv === 'unknown') {
-                throw new common_1.BadRequestException({
+                }
+                : {
                     code: 'prevout-fetch-failed',
-                    detail: `Could not read input ${i} (${inpTxid}:${inpVout}) from the chain to verify the ` +
+                    detail: `Could not read input ${read.input} (${read.outpoint}) from the chain to verify the ` +
                         'bid signatures. Transient; retry in a moment.',
                 });
-            }
-            prevouts.set(`${inpTxid}:${inpVout}`, pv);
         }
+        const { prevouts } = read;
         const sigResult = (0, cat21_validation_1.verifyBidInputSignatures)(psbtBytes, prevouts);
         if (!sigResult.ok) {
             throw new common_1.BadRequestException({
@@ -163,8 +157,12 @@ let BidsService = BidsService_1 = class BidsService {
                 detail: `input ${sigResult.inputIndex}: ${sigResult.detail}`,
             });
         }
+        const canConfirm = (0, cat21_validation_1.verifyBidCanConfirm)(psbtBytes, prevouts);
+        if (!canConfirm.ok) {
+            throw new common_1.BadRequestException({ code: `psbt-${canConfirm.reason}`, detail: canConfirm.detail });
+        }
         for (let i = 1; i < tx.inputsLength; i++) {
-            const op = this.inputOutpoint(tx, i);
+            const op = (0, bid_prevouts_1.inputOutpoint)(tx, i);
             if (!op)
                 continue;
             const { txid: inpTxid, vout: inpVout } = op;
@@ -240,21 +238,16 @@ let BidsService = BidsService_1 = class BidsService {
     outpointPredicates(network, catTxid, catVout) {
         return [(0, drizzle_orm_1.eq)(bids_1.bids.network, network), (0, drizzle_orm_1.eq)(bids_1.bids.catTxid, catTxid), (0, drizzle_orm_1.eq)(bids_1.bids.catVout, catVout)];
     }
-    inputOutpoint(tx, i) {
-        const inp = tx.getInput(i);
-        if (!inp.txid)
-            return null;
-        return { txid: base_1.hex.encode(inp.txid), vout: inp.index ?? 0 };
-    }
     buyerCoins(tx) {
-        return Array.from({ length: tx.inputsLength - 1 }, (_, i) => this.inputOutpoint(tx, i + 1)).filter((op) => op !== null);
+        return Array.from({ length: tx.inputsLength - 1 }, (_, i) => (0, bid_prevouts_1.inputOutpoint)(tx, i + 1)).filter((op) => op !== null);
     }
     async findByOutpoint(network, catTxid, catVout) {
         const rows = await this.drizzle.db
             .select(LISTED_BID_COLUMNS)
             .from(bids_1.bids)
             .where((0, drizzle_orm_1.and)(...this.outpointPredicates(network, catTxid, catVout)))
-            .orderBy((0, drizzle_orm_1.desc)(bids_1.bids.bidSats), (0, drizzle_orm_1.desc)(bids_1.bids.createdAt), (0, drizzle_orm_1.asc)(bids_1.bids.id));
+            .orderBy((0, drizzle_orm_1.desc)(bids_1.bids.bidSats), (0, drizzle_orm_1.desc)(bids_1.bids.createdAt), (0, drizzle_orm_1.asc)(bids_1.bids.id))
+            .limit(exports.MAX_BIDS_PER_OUTPOINT);
         return rows.map((r) => this.rowToDto(r));
     }
     async findByOutpointAndBuyer(network, catTxid, catVout, buyerOrdinalsAddress) {
@@ -293,7 +286,7 @@ let BidsService = BidsService_1 = class BidsService {
         const seen = new Set();
         let parentCount = 0;
         for (let i = 1; i < tx.inputsLength; i++) {
-            const op = this.inputOutpoint(tx, i);
+            const op = (0, bid_prevouts_1.inputOutpoint)(tx, i);
             if (!op || seen.has(op.txid))
                 continue;
             seen.add(op.txid);
