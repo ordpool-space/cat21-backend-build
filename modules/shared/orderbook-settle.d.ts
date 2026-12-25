@@ -17,6 +17,7 @@ export declare function readCatUtxoSpend(electrs: Pick<ElectrsClientService, 'ge
 } | {
     kind: 'unspent';
 } | 'defer'>;
+export declare function sameCats(signed: number[], live: number[]): boolean;
 export declare function settleClosure(spend: TxIo, saleSats: number | null): OrderbookClosure;
 export interface SettleConfirmationStore {
     unconfirmedSettleTxids(limit: number): Promise<string[]>;

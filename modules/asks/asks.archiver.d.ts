@@ -17,5 +17,6 @@ export declare class AsksArchiver implements OnModuleInit, OnModuleDestroy {
     runArchive(): Promise<void>;
     private runArchiveInner;
     private closureFor;
+    private holdsOtherCats;
     private archiveIfUnchanged;
 }

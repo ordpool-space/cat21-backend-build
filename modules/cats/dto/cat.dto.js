@@ -14,6 +14,7 @@ const openapi = require("@nestjs/swagger");
 const swagger_1 = require("@nestjs/swagger");
 const class_validator_1 = require("class-validator");
 const categories_1 = require("../../shared/categories");
+const replaced_blocks_1 = require("../../sync/replaced-blocks");
 const FILTER_MAX_LENGTH = 200;
 const EYES_VALUES = ['Orange', 'Red', 'Green', 'Blue', 'None'];
 const POSE_VALUES = ['Standing', 'Sleeping', 'Pouncing', 'Stalking'];
@@ -506,25 +507,25 @@ __decorate([
     __metadata("design:type", Object)
 ], DatabaseHealthDto.prototype, "latencyMs", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'Short error message from the database driver when unreachable (truncated to 200 chars). Null when reachable.', example: null, nullable: true }),
+    (0, swagger_1.ApiProperty)({ description: '"database-error" when the ping failed, null when reachable. The driver message is in the server log only.', example: null, enum: ['database-error'], nullable: true }),
     __metadata("design:type", Object)
 ], DatabaseHealthDto.prototype, "error", void 0);
 class SyncHealthDto {
     static _OPENAPI_METADATA_FACTORY() {
-        return { lastSuccessAt: { required: true, type: () => String, nullable: true }, lastErrorAt: { required: true, type: () => String, nullable: true }, lastError: { required: true, type: () => String, nullable: true }, secondsSinceLastSuccess: { required: true, type: () => Number, nullable: true }, stalled: { required: true, type: () => Boolean } };
+        return { lastSuccessAt: { required: true, type: () => String, nullable: true }, lastErrorAt: { required: true, type: () => String, nullable: true }, lastError: { required: true, nullable: true, enum: ["ord-unavailable", "cat-unreadable", "database-error", "reorg-too-deep", "unexpected"] }, secondsSinceLastSuccess: { required: true, type: () => Number, nullable: true }, stalled: { required: true, type: () => Boolean } };
     }
 }
 exports.SyncHealthDto = SyncHealthDto;
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'ISO timestamp of the last successful sync cycle. Null until the first cycle completes after startup.', example: '2026-04-20T09:12:33.000Z', nullable: true }),
+    (0, swagger_1.ApiProperty)({ description: 'ISO timestamp of the last sync cycle that stored every cat the index knows. Null until the first cycle completes after startup.', example: '2026-04-20T09:12:33.000Z', nullable: true }),
     __metadata("design:type", Object)
 ], SyncHealthDto.prototype, "lastSuccessAt", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'ISO timestamp of the last sync cycle that threw. Null when no sync has errored since startup.', example: null, nullable: true }),
+    (0, swagger_1.ApiProperty)({ description: 'ISO timestamp of the last sync cycle that failed or stopped before a cat. Null when no sync has errored since startup.', example: null, nullable: true }),
     __metadata("design:type", Object)
 ], SyncHealthDto.prototype, "lastErrorAt", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'Short message of the last sync error. Null when no sync has errored since startup.', example: null, nullable: true }),
+    (0, swagger_1.ApiProperty)({ description: 'What the last failed sync cycle stopped on: "ord-unavailable", "cat-unreadable" (the next cat could not be read; the sync waits before it), "database-error", "reorg-too-deep" (blocks deeper than the sync repairs were replaced; it stands still) or "unexpected". The full message is in the server log only. Null when no sync has errored since startup.', example: null, enum: replaced_blocks_1.SYNC_ERROR_CODES, nullable: true }),
     __metadata("design:type", Object)
 ], SyncHealthDto.prototype, "lastError", void 0);
 __decorate([

@@ -13,11 +13,12 @@ exports.NoStoreOnErrorFilter = exports.DB_BUSY_RETRY_AFTER_SECONDS = void 0;
 exports.isDatabaseBusy = isDatabaseBusy;
 const common_1 = require("@nestjs/common");
 const core_1 = require("@nestjs/core");
+const query_slots_1 = require("./query-slots");
 const MARIADB_ER_STATEMENT_TIMEOUT = 1969;
 exports.DB_BUSY_RETRY_AFTER_SECONDS = 5;
 function isDatabaseBusy(exception) {
     for (let e = exception, depth = 0; e instanceof Error && depth < 3; e = e.cause, depth++) {
-        if (e.message === 'Queue limit reached.')
+        if (e.message === 'Queue limit reached.' || e instanceof query_slots_1.DatabaseBusyError)
             return true;
         if (e.errno === MARIADB_ER_STATEMENT_TIMEOUT)
             return true;

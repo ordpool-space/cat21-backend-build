@@ -6,6 +6,7 @@ exports.askSaleSats = askSaleSats;
 exports.confirmationsAt = confirmationsAt;
 exports.closesOrder = closesOrder;
 exports.readCatUtxoSpend = readCatUtxoSpend;
+exports.sameCats = sameCats;
 exports.settleClosure = settleClosure;
 exports.confirmArchivedSettles = confirmArchivedSettles;
 exports.beginArchiveRun = beginArchiveRun;
@@ -76,6 +77,12 @@ async function readCatUtxoSpend(electrs, txid, vout, tip) {
     if (!closesOrder(spend, tip))
         return 'defer';
     return { kind: 'spent', spend };
+}
+function sameCats(signed, live) {
+    if (signed.length !== live.length)
+        return false;
+    const listed = new Set(live);
+    return signed.every((n) => listed.has(n));
 }
 function settleClosure(spend, saleSats) {
     const settleBlock = spend.confirmation

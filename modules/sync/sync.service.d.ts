@@ -3,6 +3,7 @@ import { CacheService } from '../shared/cache/cache.service';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { ElectrsClientService } from './electrs-client.service';
 import { OrdClientService } from './ord-client.service';
+import { SyncErrorCode } from './replaced-blocks';
 export declare class SyncService implements OnModuleInit {
     private readonly drizzle;
     private readonly ordClient;
@@ -18,15 +19,20 @@ export declare class SyncService implements OnModuleInit {
     getSyncHealth(): {
         lastSuccessAt: Date | null;
         lastErrorAt: Date | null;
-        lastError: string | null;
+        lastError: SyncErrorCode | null;
     };
     onModuleInit(): Promise<void>;
     private readMintOutputValue;
     private fetchCat;
+    private toRow;
     backfillMintValue(): Promise<void>;
     private backfillDominantColorCategory;
     handleSync(): Promise<void>;
     sync(): Promise<void>;
+    private repairReplacedCats;
+    private readFromOrd;
+    private refreshProofOfCatWork;
+    private rerankAfterSync;
     private recomputeRarityForAllCategories;
     private recomputeRarityForCategory;
 }

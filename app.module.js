@@ -18,6 +18,7 @@ const bids_module_1 = require("./modules/bids/bids.module");
 const cats_module_1 = require("./modules/cats/cats.module");
 const asks_module_1 = require("./modules/asks/asks.module");
 const sync_module_1 = require("./modules/sync/sync.module");
+const fixed_window_storage_1 = require("./modules/shared/fixed-window-storage");
 const throttle_tracker_1 = require("./modules/shared/throttle-tracker");
 let AppModule = class AppModule {
 };
@@ -27,7 +28,7 @@ exports.AppModule = AppModule = __decorate([
         imports: [
             config_1.ConfigModule.forRoot({ isGlobal: true, validate: env_config_1.validate }),
             schedule_1.ScheduleModule.forRoot(),
-            throttler_1.ThrottlerModule.forRoot(throttle_tracker_1.THROTTLER_OPTIONS),
+            throttler_1.ThrottlerModule.forRoot({ ...throttle_tracker_1.THROTTLER_OPTIONS, storage: new fixed_window_storage_1.FixedWindowStorage() }),
             drizzle_module_1.DrizzleModule,
             cats_module_1.CatsModule,
             sync_module_1.SyncModule,

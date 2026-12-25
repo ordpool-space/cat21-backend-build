@@ -8,8 +8,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var CatsService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CatsService = exports.RARITY_ORDER = exports.SEARCH_CACHE_MAX_ENTRIES = exports.SEARCH_CACHE_TTL_MS = void 0;
+exports.CatsService = exports.SEARCH_QUERIES_WAITING = exports.SEARCH_QUERY_SLOTS = exports.RARITY_ORDER = exports.SEARCH_CACHE_MAX_ENTRIES = exports.SEARCH_CACHE_TTL_MS = void 0;
 exports.searchFiltersKey = searchFiltersKey;
 exports.buildSearchWhere = buildSearchWhere;
 const common_1 = require("@nestjs/common");
@@ -22,6 +23,7 @@ const expiring_cache_1 = require("../shared/cache/expiring-cache");
 const categories_1 = require("../shared/categories");
 const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const cats_1 = require("../shared/drizzle/schema/cats");
+const query_slots_1 = require("../shared/query-slots");
 const sync_service_1 = require("../sync/sync.service");
 const RARITY_THRESHOLDS = {
     top10: 10,
@@ -45,12 +47,16 @@ function searchFiltersKey(filters) {
         .join('&');
 }
 exports.RARITY_ORDER = [cats_1.cats.rarityUnranked, cats_1.cats.rarityRank, cats_1.cats.catNumber];
-let CatsService = class CatsService {
+exports.SEARCH_QUERY_SLOTS = 6;
+exports.SEARCH_QUERIES_WAITING = 300;
+let CatsService = CatsService_1 = class CatsService {
     constructor(drizzle, cache, sync) {
         this.drizzle = drizzle;
         this.cache = cache;
         this.sync = sync;
+        this.logger = new common_1.Logger(CatsService_1.name);
         this.startedAt = Date.now();
+        this.searchSlots = new query_slots_1.QuerySlots(exports.SEARCH_QUERY_SLOTS, exports.SEARCH_QUERIES_WAITING);
         this.searchSummaries = new expiring_cache_1.ExpiringCache(exports.SEARCH_CACHE_TTL_MS, exports.SEARCH_CACHE_MAX_ENTRIES);
         this.searchPages = new expiring_cache_1.ExpiringCache(exports.SEARCH_CACHE_TTL_MS, exports.SEARCH_CACHE_MAX_ENTRIES);
     }
@@ -76,7 +82,8 @@ let CatsService = class CatsService {
             latencyMs = Date.now() - pingStart;
         }
         catch (e) {
-            dbError = e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200);
+            dbError = 'database-error';
+            this.logger.error('Health check: database ping failed', e);
         }
         const syncHealth = this.sync.getSyncHealth();
         const now = Date.now();
@@ -126,15 +133,7 @@ let CatsService = class CatsService {
         const cached = this.cache.getCachedCat(catNumber);
         if (cached)
             return cached;
-        const [result] = await this.drizzle.db
-            .select()
-            .from(cats_1.cats)
-            .where((0, drizzle_orm_1.eq)(cats_1.cats.catNumber, catNumber));
-        if (!result)
-            return null;
-        const dto = this.mapToDto(result);
-        this.cache.setCachedCat(dto);
-        return dto;
+        return this.readCat((0, drizzle_orm_1.eq)(cats_1.cats.catNumber, catNumber));
     }
     async getCatByTxHash(txHash) {
         await this.ensureTotalsPrimed();
@@ -144,15 +143,14 @@ let CatsService = class CatsService {
             if (cached)
                 return cached;
         }
-        const [result] = await this.drizzle.db
-            .select()
-            .from(cats_1.cats)
-            .where((0, drizzle_orm_1.eq)(cats_1.cats.txHash, txHash));
-        if (!result)
-            return null;
-        const dto = this.mapToDto(result);
-        this.cache.setCachedCat(dto);
-        return dto;
+        return this.readCat((0, drizzle_orm_1.eq)(cats_1.cats.txHash, txHash));
+    }
+    async readCat(where) {
+        const [cat] = await this.readCats(where);
+        return cat ?? null;
+    }
+    readCats(where) {
+        return this.cache.readAndKeep(async () => (await this.drizzle.db.select().from(cats_1.cats).where(where)).map((row) => this.mapToDto(row)), (found) => found.forEach((cat) => this.cache.setCachedCat(cat)));
     }
     async getCats(itemsPerPage, currentPage) {
         await this.ensureTotalsPrimed();
@@ -173,15 +171,8 @@ let CatsService = class CatsService {
             }
         }
         if (missingNumbers.length > 0) {
-            const rows = await this.drizzle.db
-                .select()
-                .from(cats_1.cats)
-                .where((0, drizzle_orm_1.inArray)(cats_1.cats.catNumber, missingNumbers));
-            for (const row of rows) {
-                const dto = this.mapToDto(row);
-                this.cache.setCachedCat(dto);
-                catsFromCache.set(dto.catNumber, dto);
-            }
+            for (const cat of await this.readCats((0, drizzle_orm_1.inArray)(cats_1.cats.catNumber, missingNumbers)))
+                catsFromCache.set(cat.catNumber, cat);
         }
         const dtos = catNumbers
             .map((n) => catsFromCache.get(n))
@@ -233,7 +224,7 @@ let CatsService = class CatsService {
         const [summary, catNumbers] = await Promise.all([
             this.searchSummaries.getOrLoad(filtersKey, async () => {
                 const [[totalRow], facets] = await Promise.all([
-                    this.drizzle.db.select({ count: (0, drizzle_orm_1.count)() }).from(cats_1.cats).where(where),
+                    this.searchSlots.run(() => this.drizzle.db.select({ count: (0, drizzle_orm_1.count)() }).from(cats_1.cats).where(where)),
                     this.searchFacets(filters),
                 ]);
                 return { total: totalRow.count, facets };
@@ -241,13 +232,13 @@ let CatsService = class CatsService {
             this.searchPages.getOrLoad(`${filtersKey}|${sort}|${itemsPerPage}|${currentPage}`, async () => {
                 if (offset >= this.cache.getTotalCatCount())
                     return [];
-                const rows = await this.drizzle.db
+                const rows = await this.searchSlots.run(() => this.drizzle.db
                     .select({ catNumber: cats_1.cats.catNumber })
                     .from(cats_1.cats)
                     .where(where)
                     .orderBy(...orderClause)
                     .limit(itemsPerPage)
-                    .offset(offset);
+                    .offset(offset));
                 return rows.map((r) => r.catNumber);
             }),
         ]);
@@ -277,11 +268,11 @@ let CatsService = class CatsService {
         ];
         const columnPromises = columnFacets.map(async ({ key, column }) => {
             const where = buildSearchWhere({ ...filters, [key]: undefined });
-            const rows = await this.drizzle.db
+            const rows = await this.searchSlots.run(() => this.drizzle.db
                 .select({ value: column, count: (0, drizzle_orm_1.count)() })
                 .from(cats_1.cats)
                 .where(where)
-                .groupBy(column);
+                .groupBy(column));
             const counts = {};
             for (const r of rows) {
                 if (r.value !== null && r.value !== '')
@@ -291,11 +282,11 @@ let CatsService = class CatsService {
         });
         const genesisPromise = (async () => {
             const where = buildSearchWhere({ ...filters, genesis: undefined });
-            const rows = await this.drizzle.db
+            const rows = await this.searchSlots.run(() => this.drizzle.db
                 .select({ value: cats_1.cats.genesis, count: (0, drizzle_orm_1.count)() })
                 .from(cats_1.cats)
                 .where(where)
-                .groupBy(cats_1.cats.genesis);
+                .groupBy(cats_1.cats.genesis));
             const counts = {};
             for (const r of rows)
                 counts[r.value ? 'genesis' : 'normal'] = r.count;
@@ -307,10 +298,10 @@ let CatsService = class CatsService {
                 const clause = baseWhere
                     ? (0, drizzle_orm_1.and)(baseWhere, (0, drizzle_orm_1.lte)(cats_1.cats.rarityRank, threshold))
                     : (0, drizzle_orm_1.lte)(cats_1.cats.rarityRank, threshold);
-                const [row] = await this.drizzle.db
+                const [row] = await this.searchSlots.run(() => this.drizzle.db
                     .select({ count: (0, drizzle_orm_1.count)() })
                     .from(cats_1.cats)
-                    .where(clause);
+                    .where(clause));
                 return [label, row?.count ?? 0];
             }));
             return ['rarity', Object.fromEntries(entries)];
@@ -320,51 +311,60 @@ let CatsService = class CatsService {
     }
     async randomCatNumber(filters) {
         const where = buildSearchWhere(filters);
-        const [countRow] = await this.drizzle.db
+        const [countRow] = await this.searchSlots.run(() => this.drizzle.db
             .select({ count: (0, drizzle_orm_1.count)() })
             .from(cats_1.cats)
-            .where(where);
+            .where(where));
         if (countRow.count === 0)
             return null;
         const offset = Math.floor(Math.random() * countRow.count);
-        const [row] = await this.drizzle.db
+        const [row] = await this.searchSlots.run(() => this.drizzle.db
             .select({ catNumber: cats_1.cats.catNumber })
             .from(cats_1.cats)
             .where(where)
             .limit(1)
-            .offset(offset);
+            .offset(offset));
         return row?.catNumber ?? null;
     }
-    async ensureTotalsPrimed() {
-        if (this.cache.getLastSyncedCatNumber() >= 0)
-            return;
-        const [result] = await this.drizzle.db
+    ensureTotalsPrimed() {
+        if (this.cache.hasTotals())
+            return Promise.resolve();
+        this.priming ??= this.primeTotals().finally(() => { this.priming = undefined; });
+        return this.priming;
+    }
+    async primeTotals() {
+        await this.cache.readAndKeep(() => this.drizzle.db
             .select({
             totalCats: (0, drizzle_orm_1.count)(),
             lastSyncedCatNumber: (0, drizzle_orm_1.max)(cats_1.cats.catNumber),
             proofOfCatWork: (0, drizzle_orm_1.sum)(cats_1.cats.fee),
         })
-            .from(cats_1.cats);
-        this.cache.setTotals(result.totalCats, result.lastSyncedCatNumber ?? -1);
-        this.cache.setProofOfCatWork(Number(result.proofOfCatWork ?? 0));
+            .from(cats_1.cats), ([result]) => {
+            this.cache.setTotals(result.totalCats, result.lastSyncedCatNumber ?? -1);
+            this.cache.setProofOfCatWork(Number(result.proofOfCatWork ?? 0));
+        });
     }
     async findSamplesByFeeRate(rates) {
         if (rates.length === 0)
             return [];
         const tolerance = 0.5;
-        return Promise.all(rates.map(async (rate) => {
-            const lo = rate - tolerance;
-            const hi = rate + tolerance;
-            const [row] = await this.drizzle.db
-                .select({ catNumber: cats_1.cats.catNumber })
-                .from(cats_1.cats)
-                .where((0, drizzle_orm_1.sql) `${cats_1.cats.feeRate} >= ${lo} AND ${cats_1.cats.feeRate} < ${hi}`)
-                .orderBy((0, drizzle_orm_1.sql) `ABS(${cats_1.cats.feeRate} - ${rate}) ASC`)
-                .limit(1);
-            return { feeRate: rate, catNumber: row?.catNumber ?? null };
-        }));
+        const neighbours = rates.flatMap((rate, i) => [
+            (0, drizzle_orm_1.sql) `(SELECT ${i} AS i, ${cats_1.cats.catNumber} AS catNumber, ${cats_1.cats.feeRate} AS feeRate FROM ${cats_1.cats}
+        WHERE ${cats_1.cats.feeRate} >= ${rate - tolerance} AND ${cats_1.cats.feeRate} <= ${rate} ORDER BY ${cats_1.cats.feeRate} DESC LIMIT 1)`,
+            (0, drizzle_orm_1.sql) `(SELECT ${i} AS i, ${cats_1.cats.catNumber} AS catNumber, ${cats_1.cats.feeRate} AS feeRate FROM ${cats_1.cats}
+        WHERE ${cats_1.cats.feeRate} > ${rate} AND ${cats_1.cats.feeRate} < ${rate + tolerance} ORDER BY ${cats_1.cats.feeRate} LIMIT 1)`,
+        ]);
+        const [rows] = (await this.drizzle.db.execute(drizzle_orm_1.sql.join(neighbours, (0, drizzle_orm_1.sql) ` UNION ALL `)));
+        const nearest = new Map();
+        for (const row of rows) {
+            const i = Number(row.i);
+            const distance = Math.abs(row.feeRate - rates[i]);
+            if (distance < (nearest.get(i)?.distance ?? Infinity))
+                nearest.set(i, { catNumber: row.catNumber, distance });
+        }
+        return rates.map((feeRate, i) => ({ feeRate, catNumber: nearest.get(i)?.catNumber ?? null }));
     }
-    async getCatSvg(catNumber) {
+    async getCatSvg(catNumber, blockHash) {
         const [row] = await this.drizzle.db
             .select({
             txHash: cats_1.cats.txHash,
@@ -373,7 +373,7 @@ let CatsService = class CatsService {
             blockHash: cats_1.cats.blockHash,
         })
             .from(cats_1.cats)
-            .where((0, drizzle_orm_1.eq)(cats_1.cats.catNumber, catNumber));
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(cats_1.cats.catNumber, catNumber), (0, drizzle_orm_1.eq)(cats_1.cats.blockHash, blockHash)));
         if (!row)
             return null;
         const parsed = ordpool_parser_1.Cat21ParserService.parse({
@@ -422,7 +422,7 @@ let CatsService = class CatsService {
     }
 };
 exports.CatsService = CatsService;
-exports.CatsService = CatsService = __decorate([
+exports.CatsService = CatsService = CatsService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [drizzle_service_1.DrizzleService,
         cache_service_1.CacheService,

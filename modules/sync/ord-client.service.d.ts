@@ -22,12 +22,16 @@ export interface CatCurrentLocation {
     ordinalsAddress: string;
 }
 export declare class OrdClientService {
+    private readonly logger;
     private readonly baseUrl;
     constructor(configService: ConfigService);
     getLatestCatNumber(): Promise<number>;
     getCat(catNumberOrId: number | string): Promise<OrdCatDetail | null>;
     getCatCurrentLocation(catNumber: number): Promise<CatCurrentLocation | null>;
     getCatsAtOutput(txid: string, vout: number): Promise<number[] | null>;
+    getBlockHeight(): Promise<number | 'unknown'>;
+    getBlockHash(height: number): Promise<string | 'unknown'>;
+    private readOrUnknown;
     private fetchJson;
 }
 export declare function parseSatpoint(satpoint: string): {

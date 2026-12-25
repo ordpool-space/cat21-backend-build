@@ -179,6 +179,7 @@ let AsksService = AsksService_1 = class AsksService {
             .select()
             .from(asks_1.asks)
             .where((0, drizzle_orm_1.eq)(asks_1.asks.catNumber, catNumber))
+            .orderBy((0, drizzle_orm_1.desc)(asks_1.asks.signedAt), (0, drizzle_orm_1.desc)(asks_1.asks.createdAt))
             .limit(1);
         if (rows.length === 0)
             return null;
@@ -216,16 +217,13 @@ let AsksService = AsksService_1 = class AsksService {
         return this.archiveWhere((0, drizzle_orm_1.eq)(asks_1.asks.catNumber, catNumber), closure);
     }
     async cancelByCatNumberIfOwnedBy(catNumber, ordinalsAddress) {
-        const [existing] = await this.drizzle.db
-            .select({ id: asks_1.asks.id, ordinalsAddress: asks_1.asks.ordinalsAddress })
+        const own = await this.drizzle.db
+            .select({ id: asks_1.asks.id })
             .from(asks_1.asks)
-            .where((0, drizzle_orm_1.eq)(asks_1.asks.catNumber, catNumber))
-            .limit(1);
-        if (!existing)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(asks_1.asks.catNumber, catNumber), (0, drizzle_orm_1.eq)(asks_1.asks.ordinalsAddress, ordinalsAddress)));
+        if (own.length === 0)
             return false;
-        if (existing.ordinalsAddress !== ordinalsAddress)
-            return false;
-        return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(asks_1.asks.id, existing.id), (0, drizzle_orm_1.eq)(asks_1.asks.ordinalsAddress, ordinalsAddress)), orderbook_closure_1.CANCELLED);
+        return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(asks_1.asks.id, own.map((r) => r.id)), (0, drizzle_orm_1.eq)(asks_1.asks.ordinalsAddress, ordinalsAddress)), orderbook_closure_1.CANCELLED);
     }
     async archiveByIdIfUnchanged(id, signedAt, closure) {
         return this.archiveWhere((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(asks_1.asks.id, id), (0, drizzle_orm_1.eq)(asks_1.asks.signedAt, signedAt)), closure);

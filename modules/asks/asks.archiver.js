@@ -76,6 +76,7 @@ let AsksArchiver = AsksArchiver_1 = class AsksArchiver {
         let archived = 0;
         let ordErrors = 0;
         let electrsDeferred = 0;
+        let disagreed = 0;
         for (const row of allAsks) {
             checked++;
             let current;
@@ -95,13 +96,23 @@ let AsksArchiver = AsksArchiver_1 = class AsksArchiver {
                     electrsDeferred++;
                     return;
                 }
+                if (closure === 'disagree') {
+                    if (await this.holdsOtherCats(row, tip)) {
+                        await this.archiveIfUnchanged(row, (0, orderbook_closure_1.closureWithoutSettle)('cats-drift'), `other cats on ${row.catTxid}:${row.catVout}`);
+                        archived++;
+                        return;
+                    }
+                    disagreed++;
+                    this.logger.warn(`Archive: ord says cat #${row.catNumber} left ${row.catTxid}:${row.catVout}, electrs says it is unspent; left open`);
+                    return;
+                }
                 const where = current ? `${current.txid}:${current.vout}` : 'no current location on ord';
                 await this.archiveIfUnchanged(row, closure, `cat left ${row.catTxid}:${row.catVout} (${where})`);
                 archived++;
             });
         }
         this.logger.log(`Archive: checked=${checked} archived=${archived} ordErrors=${ordErrors} ` +
-            `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
+            `electrsDeferred=${electrsDeferred} disagreed=${disagreed} failed=${failures.count} in ${Date.now() - started}ms`);
         failures.throwIfAny(this.logger, 'Asks archive');
     }
     async closureFor(row, tip) {
@@ -109,8 +120,14 @@ let AsksArchiver = AsksArchiver_1 = class AsksArchiver {
         if (read === 'defer')
             return 'defer';
         if (read.kind === 'unspent')
-            return (0, orderbook_closure_1.closureWithoutSettle)('unknown');
+            return 'disagree';
         return (0, orderbook_settle_1.settleClosure)(read.spend, (0, orderbook_settle_1.askSaleSats)(row, read.spend));
+    }
+    async holdsOtherCats(row, tip) {
+        if ((await this.ordClient.getBlockHeight()) !== tip)
+            return false;
+        const live = await this.ordClient.getCatsAtOutput(row.catTxid, row.catVout);
+        return live !== null && live.length > 0 && !(0, orderbook_settle_1.sameCats)(row.catsOnUtxo, live);
     }
     async archiveIfUnchanged(row, closure, detail) {
         const closed = await this.asksService.archiveByIdIfUnchanged(row.id, row.signedAt, closure);

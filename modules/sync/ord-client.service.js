@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var OrdClientService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OrdClientService = void 0;
 exports.parseSatpoint = parseSatpoint;
@@ -15,8 +16,9 @@ const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
 const FETCH_TIMEOUT_MS = 30_000;
-let OrdClientService = class OrdClientService {
+let OrdClientService = OrdClientService_1 = class OrdClientService {
     constructor(configService) {
+        this.logger = new common_1.Logger(OrdClientService_1.name);
         this.baseUrl = configService.getOrThrow('ORD_API_URL');
     }
     async getLatestCatNumber() {
@@ -49,6 +51,23 @@ let OrdClientService = class OrdClientService {
         const reader = (0, cat21_validation_1.cat21OrdFetchReader)(this.baseUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         return (0, cat21_validation_1.getCatsAtOutput)(reader, txid, vout);
     }
+    async getBlockHeight() {
+        const height = await this.readOrUnknown('/r/blockheight');
+        return typeof height === 'number' && Number.isSafeInteger(height) ? height : 'unknown';
+    }
+    async getBlockHash(height) {
+        const hash = await this.readOrUnknown(`/r/blockhash/${height}`);
+        return typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) ? hash : 'unknown';
+    }
+    async readOrUnknown(path) {
+        try {
+            return await this.fetchJson(`${this.baseUrl}${path}`);
+        }
+        catch (err) {
+            this.logger.warn(`cat21-ord ${path} could not be read: ${err instanceof Error ? err.message : err}`);
+            return 'unknown';
+        }
+    }
     async fetchJson(url, allow404 = false) {
         const res = await fetch(url, {
             headers: { Accept: 'application/json' },
@@ -64,7 +83,7 @@ let OrdClientService = class OrdClientService {
     }
 };
 exports.OrdClientService = OrdClientService;
-exports.OrdClientService = OrdClientService = __decorate([
+exports.OrdClientService = OrdClientService = OrdClientService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [config_1.ConfigService])
 ], OrdClientService);

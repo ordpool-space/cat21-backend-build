@@ -21,6 +21,7 @@ const drizzle_service_1 = require("../shared/drizzle/drizzle.service");
 const cats_1 = require("../shared/drizzle/schema/cats");
 const electrs_client_service_1 = require("./electrs-client.service");
 const ord_client_service_1 = require("./ord-client.service");
+const replaced_blocks_1 = require("./replaced-blocks");
 const sync_interval_1 = require("./sync-interval");
 const BATCH_SIZE = 50;
 const MINT_VALUE_BACKFILL_PAGE = 200;
@@ -74,6 +75,53 @@ let SyncService = SyncService_1 = class SyncService {
         if (!detail)
             return null;
         return { detail, mintValue: await this.readMintOutputValue(mintTxidOf(detail)) };
+    }
+    toRow({ detail, mintValue }) {
+        const blockHash = detail.block_hash;
+        if (!blockHash) {
+            throw new Error(`Cat #${detail.number} has no block_hash`);
+        }
+        const txid = mintTxidOf(detail);
+        const parsed = ordpool_parser_1.Cat21ParserService.parse({
+            txid,
+            locktime: 21,
+            weight: detail.weight,
+            fee: detail.fee,
+            status: { block_hash: blockHash },
+        });
+        const traits = parsed?.getTraits();
+        const feeRate = detail.fee / (detail.weight / 4);
+        const dominantColorCategory = (0, ordpool_parser_1.getCatColorCategory)(txid, blockHash, feeRate);
+        return {
+            catNumber: detail.number,
+            txHash: txid,
+            blockHash,
+            blockHeight: detail.height,
+            mintedAt: new Date(detail.timestamp * 1000),
+            mintedBy: detail.minted_by,
+            fee: detail.fee,
+            weight: detail.weight,
+            size: detail.size,
+            feeRate,
+            sat: detail.sat,
+            value: mintValue,
+            category: (0, categories_1.deriveCategory)(detail.number),
+            genesis: traits?.genesis ?? false,
+            catColors: traits?.catColors ?? [],
+            gender: traits?.gender ?? '',
+            designIndex: traits?.designIndex,
+            designPose: traits?.designPose,
+            designExpression: traits?.designExpression,
+            designPattern: traits?.designPattern,
+            designFacing: traits?.designFacing,
+            laserEyes: traits?.laserEyes,
+            background: traits?.background,
+            backgroundColors: traits?.backgroundColors ?? [],
+            crown: traits?.crown,
+            glasses: traits?.glasses,
+            glassesColors: traits?.glassesColors ?? [],
+            dominantColorCategory,
+        };
     }
     async backfillMintValue() {
         let after = -1;
@@ -161,6 +209,7 @@ let SyncService = SyncService_1 = class SyncService {
             return;
         }
         this.syncing = true;
+        let failsWith = 'database-error';
         try {
             if (this.localMax < 0) {
                 const [result] = await this.drizzle.db
@@ -168,7 +217,10 @@ let SyncService = SyncService_1 = class SyncService {
                     .from(cats_1.cats);
                 this.localMax = result.maxCatNumber ?? -1;
             }
+            await this.repairReplacedCats();
+            failsWith = 'ord-unavailable';
             const remoteMax = await this.ordClient.getLatestCatNumber();
+            failsWith = 'unexpected';
             if (remoteMax <= this.localMax) {
                 this.logger.debug(`Already up to date (local: #${this.localMax}, remote: #${remoteMax})`);
                 this.lastSuccessAt = new Date();
@@ -201,54 +253,10 @@ let SyncService = SyncService_1 = class SyncService {
                 }
                 if (details.length === 0)
                     break;
-                const rows = details.map(({ detail, mintValue }) => {
-                    const blockHash = detail.block_hash;
-                    if (!blockHash) {
-                        throw new Error(`Cat #${detail.number} has no block_hash`);
-                    }
-                    const txid = mintTxidOf(detail);
-                    const parsed = ordpool_parser_1.Cat21ParserService.parse({
-                        txid,
-                        locktime: 21,
-                        weight: detail.weight,
-                        fee: detail.fee,
-                        status: { block_hash: blockHash },
-                    });
-                    const traits = parsed?.getTraits();
-                    const feeRate = detail.fee / (detail.weight / 4);
-                    const dominantColorCategory = (0, ordpool_parser_1.getCatColorCategory)(txid, blockHash, feeRate);
-                    return {
-                        catNumber: detail.number,
-                        txHash: txid,
-                        blockHash,
-                        blockHeight: detail.height,
-                        mintedAt: new Date(detail.timestamp * 1000),
-                        mintedBy: detail.minted_by,
-                        fee: detail.fee,
-                        weight: detail.weight,
-                        size: detail.size,
-                        feeRate,
-                        sat: detail.sat,
-                        value: mintValue,
-                        category: (0, categories_1.deriveCategory)(detail.number),
-                        genesis: traits?.genesis ?? false,
-                        catColors: traits?.catColors ?? [],
-                        gender: traits?.gender ?? '',
-                        designIndex: traits?.designIndex,
-                        designPose: traits?.designPose,
-                        designExpression: traits?.designExpression,
-                        designPattern: traits?.designPattern,
-                        designFacing: traits?.designFacing,
-                        laserEyes: traits?.laserEyes,
-                        background: traits?.background,
-                        backgroundColors: traits?.backgroundColors ?? [],
-                        crown: traits?.crown,
-                        glasses: traits?.glasses,
-                        glassesColors: traits?.glassesColors ?? [],
-                        dominantColorCategory,
-                    };
-                });
-                await this.drizzle.db.insert(cats_1.cats).ignore().values(rows);
+                const rows = details.map((cat) => this.toRow(cat));
+                failsWith = 'database-error';
+                await this.drizzle.db.insert(cats_1.cats).values(rows);
+                failsWith = 'unexpected';
                 const batchMax = rows[rows.length - 1].catNumber;
                 this.cache.onNewCatsSynced(batchMax);
                 insertedCount += details.length;
@@ -261,32 +269,86 @@ let SyncService = SyncService_1 = class SyncService {
             }
             this.localMax = nextCatNumber - 1;
             this.cache.onNewCatsSynced(this.localMax);
-            const [sumResult] = await this.drizzle.db
-                .select({ proofOfCatWork: (0, drizzle_orm_1.sum)(cats_1.cats.fee) })
-                .from(cats_1.cats);
-            this.cache.setProofOfCatWork(Number(sumResult.proofOfCatWork ?? 0));
+            failsWith = 'database-error';
+            await this.refreshProofOfCatWork();
+            failsWith = 'unexpected';
             if (firstMissing !== null) {
                 this.logger.warn(`Sync partial: ${insertedCount} new cats (synced up to #${this.localMax}, ` +
                     `stopped at #${firstMissing}; remote tip is #${remoteMax}). Retrying next tick.`);
+                this.lastErrorAt = new Date();
+                this.lastError = 'cat-unreadable';
             }
             else {
                 this.logger.log(`Sync complete: ${insertedCount} new cats (synced up to #${remoteMax})`);
+                this.lastSuccessAt = new Date();
             }
-            this.lastSuccessAt = new Date();
-            if (insertedCount > 0) {
-                await this.recomputeRarityForAllCategories().catch((e) => {
-                    this.logger.warn(`Rarity recompute after sync failed: ${e instanceof Error ? e.message : String(e)}`);
-                });
-            }
+            if (insertedCount > 0)
+                await this.rerankAfterSync();
         }
         catch (error) {
             this.lastErrorAt = new Date();
-            this.lastError = error instanceof Error ? error.message : String(error);
+            this.lastError = error instanceof replaced_blocks_1.SyncStop ? error.code : failsWith;
+            this.localMax = -1;
             this.logger.error('Sync failed', error);
         }
         finally {
             this.syncing = false;
         }
+    }
+    async repairReplacedCats() {
+        const replaced = await (0, replaced_blocks_1.findReplacedCats)(this.drizzle, this.ordClient);
+        if (!replaced)
+            return;
+        const { from, height, hash, floor } = replaced;
+        const tip = await this.ordClient.getBlockHeight();
+        if (tip === 'unknown')
+            throw new replaced_blocks_1.SyncStop('ord-unavailable', 'cat21-ord names no block height');
+        const tipHash = await (0, replaced_blocks_1.readBlockHash)(this.ordClient, tip);
+        const newMax = await this.readFromOrd(() => this.ordClient.getLatestCatNumber());
+        if (newMax < from - 1)
+            throw new replaced_blocks_1.SyncStop('ord-unavailable', `cat21-ord lists cats up to #${newMax}, expected at least #${from - 1}`);
+        const rows = [];
+        for (let first = from; first <= newMax; first += BATCH_SIZE) {
+            const numbers = Array.from({ length: Math.min(BATCH_SIZE, newMax - first + 1) }, (_, i) => first + i);
+            for (const cat of await this.readFromOrd(() => Promise.all(numbers.map((n) => this.fetchCat(n))))) {
+                if (!cat)
+                    throw new replaced_blocks_1.SyncStop('ord-unavailable', `cat21-ord lists cats up to #${newMax} but not every one from #${from}`);
+                rows.push(this.toRow(cat));
+            }
+        }
+        if ((await (0, replaced_blocks_1.readBlockHash)(this.ordClient, height)) !== hash || (await (0, replaced_blocks_1.readBlockHash)(this.ordClient, tip)) !== tipHash) {
+            throw new replaced_blocks_1.SyncStop('ord-unavailable', 'the chain changed while the replaced cats were read');
+        }
+        const removed = await this.drizzle.db.transaction(async (tx) => {
+            const [result] = await tx.delete(cats_1.cats).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.gte)(cats_1.cats.catNumber, from), (0, drizzle_orm_1.gt)(cats_1.cats.blockHeight, floor)));
+            for (let i = 0; i < rows.length; i += BATCH_SIZE)
+                await tx.insert(cats_1.cats).values(rows.slice(i, i + BATCH_SIZE));
+            return result.affectedRows;
+        });
+        this.localMax = newMax;
+        this.cache.onCatsReplaced(from, this.localMax);
+        this.logger.warn(`Blocks from height ${height} on were replaced: ${removed} stored cats from #${from} on removed, ${rows.length} stored anew`);
+        await this.refreshProofOfCatWork();
+        await this.rerankAfterSync();
+    }
+    async readFromOrd(read) {
+        try {
+            return await read();
+        }
+        catch (err) {
+            throw new replaced_blocks_1.SyncStop('ord-unavailable', err instanceof Error ? err.message : String(err));
+        }
+    }
+    async refreshProofOfCatWork() {
+        const [sumResult] = await this.drizzle.db
+            .select({ proofOfCatWork: (0, drizzle_orm_1.sum)(cats_1.cats.fee) })
+            .from(cats_1.cats);
+        this.cache.setProofOfCatWork(Number(sumResult.proofOfCatWork ?? 0));
+    }
+    async rerankAfterSync() {
+        await this.recomputeRarityForAllCategories().catch((e) => {
+            this.logger.warn(`Rarity recompute after sync failed: ${e instanceof Error ? e.message : String(e)}`);
+        });
     }
     async recomputeRarityForAllCategories() {
         for (const category of categories_1.CATEGORIES) {

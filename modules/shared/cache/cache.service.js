@@ -59,6 +59,7 @@ let CacheService = CacheService_1 = class CacheService {
         this.totalsKnown = false;
         this.proofOfCatWork = 0;
         this.proofOfCatWorkKnown = false;
+        this.replacements = 0;
         this.memoryCheckTimer = null;
         this.catsByNumber = new lru_map_1.LruMap(DEFAULT_CAT_CAPACITY, {
             onEvict: (_key, cat) => this.txHashToNumber.delete(cat.txHash),
@@ -87,6 +88,13 @@ let CacheService = CacheService_1 = class CacheService {
     }
     getCachedCatNumberByTxHash(txHash) {
         return this.txHashToNumber.get(txHash);
+    }
+    async readAndKeep(read, keep) {
+        const before = this.replacements;
+        const answer = await read();
+        if (this.replacements === before)
+            keep(answer);
+        return answer;
     }
     setCachedCat(cat) {
         if (cat.catNumber > this.lastSyncedCatNumber) {
@@ -121,6 +129,9 @@ let CacheService = CacheService_1 = class CacheService {
     getLastSyncedCatNumber() {
         return this.lastSyncedCatNumber;
     }
+    hasTotals() {
+        return this.totalsKnown;
+    }
     setTotals(total, lastSynced) {
         this.totalCatCount = total;
         this.lastSyncedCatNumber = lastSynced;
@@ -139,6 +150,12 @@ let CacheService = CacheService_1 = class CacheService {
             this.totalCatCount = newMax + 1;
         }
         this.totalsKnown = true;
+    }
+    onCatsReplaced(from, newMax) {
+        this.replacements++;
+        for (let n = from; n <= this.lastSyncedCatNumber; n++)
+            this.invalidateCat(n);
+        this.setTotals(newMax + 1, newMax);
     }
     getMemoryInfo() {
         const { rss, heapUsed, heapTotal } = process.memoryUsage();

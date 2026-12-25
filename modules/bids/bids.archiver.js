@@ -91,6 +91,7 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
         let archivedBuyerSide = 0;
         let ordErrors = 0;
         let electrsDeferred = 0;
+        let disagreed = 0;
         for (const [outpoint, group] of grouped) {
             const [txid, voutStr] = outpoint.split(':');
             const vout = Number(voutStr);
@@ -109,11 +110,14 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
                     electrsDeferred += group.length;
                     continue;
                 }
+                if (read.kind === 'unspent') {
+                    disagreed += group.length;
+                    this.logger.warn(`Archive: ord lists no cat on ${outpoint}, electrs says it is unspent; bids left open`);
+                    continue;
+                }
                 for (const row of group) {
                     checked++;
-                    const closure = read.kind === 'unspent'
-                        ? (0, orderbook_closure_1.closureWithoutSettle)('cats-drift')
-                        : (0, orderbook_settle_1.settleClosure)(read.spend, (0, orderbook_settle_1.spendSettlesBid)(row.psbtBase64, read.spend) ? row.bidSats : null);
+                    const closure = (0, orderbook_settle_1.settleClosure)(read.spend, (0, orderbook_settle_1.spendSettlesBid)(row.psbtBase64, read.spend) ? row.bidSats : null);
                     await this.archiveRow(failures, row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
                     archivedSellerSide++;
                 }
@@ -121,7 +125,12 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
             }
             for (const row of group) {
                 checked++;
-                if (!bidCatsMatchLive(row.catsOnUtxo, live)) {
+                if (!(0, orderbook_settle_1.sameCats)(row.catsOnUtxo, live)) {
+                    if ((await this.ordClient.getBlockHeight()) !== tip) {
+                        disagreed++;
+                        this.logger.warn(`Archive: ord lists other cats on ${outpoint} but is not at electrs' height ${tip}; bid ${row.id} left open`);
+                        continue;
+                    }
                     await this.archiveRow(failures, row, (0, orderbook_closure_1.closureWithoutSettle)('cats-drift'), `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[${live.join(',')}]`);
                     archivedSellerSide++;
                     continue;
@@ -151,7 +160,7 @@ let BidsArchiver = BidsArchiver_1 = class BidsArchiver {
         this.nextParent = reads.nextParent;
         this.logger.log(`Archive: checked=${checked} archivedSellerSide=${archivedSellerSide} ` +
             `archivedBuyerSide=${archivedBuyerSide} ordErrors=${ordErrors} ` +
-            `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`);
+            `electrsDeferred=${electrsDeferred} disagreed=${disagreed} failed=${failures.count} in ${Date.now() - started}ms`);
         failures.throwIfAny(this.logger, 'Bids archive');
     }
     async checkBuyerInputsLive(psbtBase64, reads) {
@@ -247,11 +256,4 @@ exports.BidsArchiver = BidsArchiver = BidsArchiver_1 = __decorate([
         electrs_client_service_1.ElectrsClientService,
         bids_service_1.BidsService])
 ], BidsArchiver);
-function bidCatsMatchLive(signed, live) {
-    if (signed.length !== live.length)
-        return false;
-    const sa = [...signed].sort((a, b) => a - b);
-    const sb = [...live].sort((a, b) => a - b);
-    return sa.every((v, i) => v === sb[i]);
-}
 //# sourceMappingURL=bids.archiver.js.map

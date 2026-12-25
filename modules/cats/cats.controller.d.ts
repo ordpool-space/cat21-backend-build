@@ -9,6 +9,8 @@ export declare const IMAGE_CACHE_ENTRIES: {
 };
 export declare function redirectToCanonical(request: FastifyRequest, reply: FastifyReply, catNumber: number, file: string): boolean;
 export declare const SEARCH_REQUESTS_PER_MINUTE = 120;
+export declare const MAX_SAMPLE_RATES = 100;
+export declare const SAMPLE_REQUESTS_PER_MINUTE = 30;
 export declare class CatsController implements OnModuleInit {
     private readonly catsService;
     private readonly logger;
@@ -23,6 +25,7 @@ export declare class CatsController implements OnModuleInit {
     private readonly svgs;
     private readonly webps;
     private readonly socialCards;
+    private imageCat;
     private catSvg;
     getCatSvg(catNumber: number, request: FastifyRequest, reply: FastifyReply): Promise<undefined>;
     getCatWebp(catNumber: number, request: FastifyRequest, reply: FastifyReply): Promise<undefined>;

@@ -1,3 +1,4 @@
+import { type SyncErrorCode } from '../../sync/replaced-blocks';
 export declare class CatSearchQueryDto {
     eyes?: string;
     pose?: string;
@@ -99,12 +100,12 @@ export declare class HealthDto {
 export declare class DatabaseHealthDto {
     reachable: boolean;
     latencyMs: number | null;
-    error: string | null;
+    error: 'database-error' | null;
 }
 export declare class SyncHealthDto {
     lastSuccessAt: string | null;
     lastErrorAt: string | null;
-    lastError: string | null;
+    lastError: SyncErrorCode | null;
     secondsSinceLastSuccess: number | null;
     stalled: boolean;
 }

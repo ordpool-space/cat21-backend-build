@@ -13,7 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 var CatsController_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CatsController = exports.SEARCH_REQUESTS_PER_MINUTE = exports.IMAGE_CACHE_ENTRIES = void 0;
+exports.CatsController = exports.SAMPLE_REQUESTS_PER_MINUTE = exports.MAX_SAMPLE_RATES = exports.SEARCH_REQUESTS_PER_MINUTE = exports.IMAGE_CACHE_ENTRIES = void 0;
 exports.redirectToCanonical = redirectToCanonical;
 const openapi = require("@nestjs/swagger");
 const common_1 = require("@nestjs/common");
@@ -26,8 +26,18 @@ const categories_1 = require("../shared/categories");
 const cats_service_1 = require("./cats.service");
 const cat_dto_1 = require("./dto/cat.dto");
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immutable';
-const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
+const SHORT_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
+const SETTLED_AFTER_MS = 24 * 60 * 60 * 1000;
+function isSettled(cat) {
+    return Date.now() - Date.parse(cat.mintedAt) >= SETTLED_AFTER_MS;
+}
+function imageCacheControl(cat) {
+    return isSettled(cat) ? IMMUTABLE_CACHE_CONTROL : SHORT_CACHE_CONTROL;
+}
 exports.IMAGE_CACHE_ENTRIES = { svg: 1_000, webp: 200, social: 200 };
+function imageKey(cat) {
+    return `${cat.txHash}:${cat.blockHash}`;
+}
 function redirectToCanonical(request, reply, catNumber, file) {
     const raw = request.params.catNumber;
     const hasQuery = request.url.includes('?');
@@ -50,14 +60,17 @@ async function noStoreOnError(reply, work) {
     }
 }
 exports.SEARCH_REQUESTS_PER_MINUTE = 120;
+exports.MAX_SAMPLE_RATES = 100;
+exports.SAMPLE_REQUESTS_PER_MINUTE = 30;
 function cacheControlFor(cat) {
     const range = categories_1.CATEGORY_RANGES[cat.category];
-    const closed = cat.value !== null &&
+    const closed = isSettled(cat) &&
+        cat.value !== null &&
         cat.rarityRank !== null &&
         cat.rarityCategoryTotal !== null &&
         range !== undefined &&
         cat.rarityCategoryTotal >= range[2];
-    return closed ? IMMUTABLE_CACHE_CONTROL : CAT_DETAIL_CACHE_CONTROL;
+    return closed ? IMMUTABLE_CACHE_CONTROL : SHORT_CACHE_CONTROL;
 }
 let CatsController = CatsController_1 = class CatsController {
     constructor(catsService) {
@@ -113,20 +126,27 @@ let CatsController = CatsController_1 = class CatsController {
         reply.header('Cache-Control', cacheControlFor(cat));
         return cat;
     }
-    catSvg(catNumber) {
-        return this.svgs.getOrLoad(catNumber, async () => {
-            const svg = await this.catsService.getCatSvg(catNumber);
+    async imageCat(catNumber) {
+        const cat = await this.catsService.getCatByNumber(catNumber);
+        if (!cat)
+            throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
+        return cat;
+    }
+    catSvg(cat) {
+        return this.svgs.getOrLoad(imageKey(cat), async () => {
+            const svg = await this.catsService.getCatSvg(cat.catNumber, cat.blockHash);
             if (!svg)
-                throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
+                throw new common_1.NotFoundException(`Cat #${cat.catNumber} not found`);
             return svg;
         });
     }
     async getCatSvg(catNumber, request, reply) {
         if (redirectToCanonical(request, reply, catNumber, 'image.svg'))
             return;
-        const svg = await noStoreOnError(reply, this.catSvg(catNumber));
+        const cat = await noStoreOnError(reply, this.imageCat(catNumber));
+        const svg = await noStoreOnError(reply, this.catSvg(cat));
         return reply
-            .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+            .header('Cache-Control', imageCacheControl(cat))
             .header('Content-Type', 'image/svg+xml')
             .header('Content-Disposition', `inline; filename="cat21-${catNumber}.svg"`)
             .send(svg);
@@ -134,9 +154,10 @@ let CatsController = CatsController_1 = class CatsController {
     async getCatWebp(catNumber, request, reply) {
         if (redirectToCanonical(request, reply, catNumber, 'image.webp'))
             return;
-        const webp = await noStoreOnError(reply, this.webps.getOrLoad(catNumber, async () => {
+        const cat = await noStoreOnError(reply, this.imageCat(catNumber));
+        const webp = await noStoreOnError(reply, this.webps.getOrLoad(imageKey(cat), async () => {
             await this.assertRenderFonts();
-            const svg = await this.catSvg(catNumber);
+            const svg = await this.catSvg(cat);
             try {
                 return await sharp(Buffer.from(svg))
                     .resize(440, 440)
@@ -148,7 +169,7 @@ let CatsController = CatsController_1 = class CatsController {
             }
         }));
         return reply
-            .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+            .header('Cache-Control', imageCacheControl(cat))
             .header('Content-Type', 'image/webp')
             .header('Content-Disposition', `inline; filename="cat21-${catNumber}.webp"`)
             .send(webp);
@@ -156,12 +177,10 @@ let CatsController = CatsController_1 = class CatsController {
     async getCatSocialCard(catNumber, request, reply) {
         if (redirectToCanonical(request, reply, catNumber, 'social.png'))
             return;
-        const card = await noStoreOnError(reply, this.socialCards.getOrLoad(catNumber, async () => {
-            const cat = await this.catsService.getCatByNumber(catNumber);
-            if (!cat)
-                throw new common_1.NotFoundException(`Cat #${catNumber} not found`);
+        const cat = await noStoreOnError(reply, this.imageCat(catNumber));
+        const card = await noStoreOnError(reply, this.socialCards.getOrLoad(imageKey(cat), async () => {
             await this.assertRenderFonts();
-            const svg = await this.catSvg(catNumber);
+            const svg = await this.catSvg(cat);
             const CARD_WIDTH = 1200;
             const CARD_HEIGHT = 630;
             const CAT_SIZE = 560;
@@ -183,7 +202,7 @@ let CatsController = CatsController_1 = class CatsController {
             }
         }));
         return reply
-            .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+            .header('Cache-Control', imageCacheControl(cat))
             .header('Content-Type', 'image/png')
             .header('Content-Disposition', `inline; filename="cat21-${catNumber}-social.png"`)
             .send(card);
@@ -212,7 +231,7 @@ let CatsController = CatsController_1 = class CatsController {
             .split(',')
             .map((s) => s.trim())
             .filter((s) => s.length > 0)
-            .slice(0, 200)
+            .slice(0, exports.MAX_SAMPLE_RATES)
             .map((s) => Number(s))
             .filter((n) => Number.isFinite(n) && n >= 0);
         return this.catsService.findSamplesByFeeRate(parsed);
@@ -398,15 +417,19 @@ __decorate([
 ], CatsController.prototype, "searchCats", null);
 __decorate([
     (0, common_1.Get)('cats/debug/samples-by-feerate'),
+    (0, common_1.UseGuards)(throttler_1.ThrottlerGuard),
+    (0, throttler_1.Throttle)({ default: { ttl: 60_000, limit: exports.SAMPLE_REQUESTS_PER_MINUTE } }),
     (0, swagger_1.ApiOperation)({
         summary: 'Sample cats by fee rate (debug)',
         description: 'For each fee rate in the `rates` query parameter, returns the cat ' +
             'closest to that rate within ±0.5 sat/vB. Used by the frontend color ' +
-            'debug page to anchor each fee-rate row to a real minted cat.',
+            'debug page to anchor each fee-rate row to a real minted cat. Values ' +
+            `that are no fee rate and those after the first ${exports.MAX_SAMPLE_RATES} are left out. ` +
+            `Rate-limited to ${exports.SAMPLE_REQUESTS_PER_MINUTE} requests per minute per IP.`,
     }),
-    (0, swagger_1.ApiQuery)({ name: 'rates', type: String, description: 'Comma-separated list of fee rates (sat/vB), max 200 entries', example: '1,2,5,10,69,75,420,600' }),
+    (0, swagger_1.ApiQuery)({ name: 'rates', type: String, description: `Comma-separated list of fee rates (sat/vB), max ${exports.MAX_SAMPLE_RATES} entries`, example: '1,2,5,10,69,75,420,600' }),
     (0, swagger_1.ApiOkResponse)({ type: cat_dto_1.FeeRateSampleDto, isArray: true }),
-    (0, swagger_1.ApiBadRequestResponse)({ description: 'rates query is missing, malformed, or has more than 200 entries' }),
+    (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Rate limit exceeded: wait a minute and try again' }),
     __param(0, (0, common_1.Query)('rates')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),

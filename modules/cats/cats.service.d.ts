@@ -72,30 +72,38 @@ export declare const RARITY_ORDER: readonly [MySqlColumn<{
     identity: undefined;
     generated: undefined;
 }, {}, {}>];
+export declare const SEARCH_QUERY_SLOTS = 6;
+export declare const SEARCH_QUERIES_WAITING = 300;
 export declare class CatsService {
     private readonly drizzle;
     private readonly cache;
     private readonly sync;
+    private readonly logger;
     private readonly startedAt;
     private readonly searchSummaries;
     private readonly searchPages;
+    private readonly searchSlots;
+    private priming;
     constructor(drizzle: DrizzleService, cache: CacheService, sync: SyncService);
     getHealth(): HealthDto;
     getExtendedHealth(): Promise<ExtendedHealthDto>;
     getStatus(): Promise<StatusDto>;
     getCatByNumber(catNumber: number): Promise<CatDto | null>;
     getCatByTxHash(txHash: string): Promise<CatDto | null>;
+    private readCat;
+    private readCats;
     getCats(itemsPerPage: number, currentPage: number): Promise<CatsPaginatedResultDto>;
     getCatNumbers(itemsPerPage: number, currentPage: number, sort?: CatSort): Promise<CatNumbersPaginatedResultDto>;
     searchCatNumbers(filters: SearchFilters, itemsPerPage: number, currentPage: number, sort?: CatSort): Promise<CatSearchResultDto>;
     searchFacets(filters: SearchFilters): Promise<FacetCounts>;
     randomCatNumber(filters: SearchFilters): Promise<number | null>;
     private ensureTotalsPrimed;
+    private primeTotals;
     findSamplesByFeeRate(rates: number[]): Promise<{
         feeRate: number;
         catNumber: number | null;
     }[]>;
-    getCatSvg(catNumber: number): Promise<string | null>;
+    getCatSvg(catNumber: number, blockHash: string): Promise<string | null>;
     private mapToDto;
 }
 export declare function buildSearchWhere(filters: SearchFilters): SQL | undefined;

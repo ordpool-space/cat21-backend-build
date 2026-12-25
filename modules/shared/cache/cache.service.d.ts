@@ -10,6 +10,7 @@ export declare class CacheService implements OnModuleInit, OnModuleDestroy {
     private totalsKnown;
     private proofOfCatWork;
     private proofOfCatWorkKnown;
+    private replacements;
     private memoryCheckTimer;
     constructor();
     onModuleInit(): void;
@@ -17,15 +18,18 @@ export declare class CacheService implements OnModuleInit, OnModuleDestroy {
     private isPinnedNumber;
     getCachedCat(catNumber: number): CatDto | undefined;
     getCachedCatNumberByTxHash(txHash: string): number | undefined;
+    readAndKeep<T>(read: () => PromiseLike<T>, keep: (answer: T) => void): Promise<T>;
     setCachedCat(cat: CatDto): void;
     invalidateCat(catNumber: number): void;
     computeCatNumbersForPage(ipp: number, page: number): number[];
     getTotalCatCount(): number;
     getLastSyncedCatNumber(): number;
+    hasTotals(): boolean;
     setTotals(total: number, lastSynced: number): void;
     getProofOfCatWork(): number;
     setProofOfCatWork(sumFromDb: number): void;
     onNewCatsSynced(newMax: number): void;
+    onCatsReplaced(from: number, newMax: number): void;
     private getMemoryInfo;
     private clampCapacity;
     private adjustCacheSizes;
