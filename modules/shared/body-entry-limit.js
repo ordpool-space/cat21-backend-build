@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_ENTRIES_PER_BODY = exports.MAX_ENTRIES_PER_CONTAINER = void 0;
+exports.MAX_ENTRIES_PER_BODY = exports.MAX_ENTRIES_PER_CONTAINER = exports.MAX_CATS_PER_COIN = void 0;
 exports.hasTooManyEntries = hasTooManyEntries;
 exports.limitBodyEntries = limitBodyEntries;
 const common_1 = require("@nestjs/common");
-exports.MAX_ENTRIES_PER_CONTAINER = 5_000;
-exports.MAX_ENTRIES_PER_BODY = 10_000;
+exports.MAX_CATS_PER_COIN = 1_000;
+exports.MAX_ENTRIES_PER_CONTAINER = exports.MAX_CATS_PER_COIN;
+exports.MAX_ENTRIES_PER_BODY = 2 * exports.MAX_ENTRIES_PER_CONTAINER;
 function hasTooManyEntries(body) {
     let total = 0;
     const open = [body];

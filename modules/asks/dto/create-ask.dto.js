@@ -14,9 +14,11 @@ const openapi = require("@nestjs/swagger");
 const swagger_1 = require("@nestjs/swagger");
 const class_validator_1 = require("class-validator");
 const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
+const body_entry_limit_1 = require("../../shared/body-entry-limit");
+const unique_items_1 = require("../../shared/unique-items");
 class CreateAskDto {
     static _OPENAPI_METADATA_FACTORY() {
-        return { catNumber: { required: true, type: () => Number, minimum: 0 }, cats: { required: true, type: () => [Number], minimum: 0, uniqueItems: true, minItems: 1 }, network: { required: true, enum: ["mainnet", "testnet3", "testnet4", "signet", "regtest"], enum: ['mainnet', 'testnet3', 'testnet4', 'signet', 'regtest'] }, askSats: { required: true, type: () => Number, minimum: 1, maximum: cat21_validation_1.MAX_ASK_SATS }, payTo: { required: true, type: () => String, maxLength: 128 }, catTxid: { required: true, type: () => String, pattern: "^[0-9a-f]{64}$" }, catVout: { required: true, type: () => Number, minimum: 0 }, ordinalsAddress: { required: true, type: () => String, maxLength: 128 } };
+        return { catNumber: { required: true, type: () => Number, minimum: 0 }, cats: { required: true, type: () => [Number], minimum: 0, minItems: 1 }, network: { required: true, enum: ["mainnet", "testnet3", "testnet4", "signet", "regtest"], enum: ['mainnet', 'testnet3', 'testnet4', 'signet', 'regtest'] }, askSats: { required: true, type: () => Number, minimum: 1, maximum: cat21_validation_1.MAX_ASK_SATS }, payTo: { required: true, type: () => String, maxLength: 128 }, catTxid: { required: true, type: () => String, pattern: "^[0-9a-f]{64}$" }, catVout: { required: true, type: () => Number, minimum: 0 }, ordinalsAddress: { required: true, type: () => String, maxLength: 128 } };
     }
 }
 exports.CreateAskDto = CreateAskDto;
@@ -38,10 +40,11 @@ __decorate([
         example: [42],
         type: [Number],
         minItems: 1,
+        maxItems: body_entry_limit_1.MAX_CATS_PER_COIN,
     }),
     (0, class_validator_1.IsArray)(),
     (0, class_validator_1.ArrayMinSize)(1),
-    (0, class_validator_1.ArrayUnique)(),
+    (0, unique_items_1.UniqueItems)(),
     (0, class_validator_1.IsInt)({ each: true }),
     (0, class_validator_1.Min)(0, { each: true }),
     __metadata("design:type", Array)

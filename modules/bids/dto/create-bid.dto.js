@@ -14,9 +14,11 @@ const openapi = require("@nestjs/swagger");
 const swagger_1 = require("@nestjs/swagger");
 const class_validator_1 = require("class-validator");
 const cat21_validation_1 = require("ordpool-sdk/cat21-validation");
+const body_entry_limit_1 = require("../../shared/body-entry-limit");
+const unique_items_1 = require("../../shared/unique-items");
 class CreateBidDto {
     static _OPENAPI_METADATA_FACTORY() {
-        return { network: { required: true, enum: ["mainnet", "testnet3", "testnet4", "signet", "regtest"], enum: ['mainnet', 'testnet3', 'testnet4', 'signet', 'regtest'] }, catTxid: { required: true, type: () => String, pattern: "^[0-9a-f]{64}$" }, catVout: { required: true, type: () => Number, minimum: 0 }, cats: { required: true, type: () => [Number], minimum: 0, uniqueItems: true, minItems: 1 }, headlineCatNumber: { required: true, type: () => Number, minimum: 0 }, bidSats: { required: true, type: () => Number, minimum: 1, maximum: cat21_validation_1.MAX_ASK_SATS }, buyerOrdinalsAddress: { required: true, type: () => String, maxLength: 128 }, buyerPaymentAddress: { required: true, type: () => String, maxLength: 128 }, sellerPaymentAddress: { required: true, type: () => String, maxLength: 128 }, psbtBase64: { required: true, type: () => String, maxLength: 32768 } };
+        return { network: { required: true, enum: ["mainnet", "testnet3", "testnet4", "signet", "regtest"], enum: ['mainnet', 'testnet3', 'testnet4', 'signet', 'regtest'] }, catTxid: { required: true, type: () => String, pattern: "^[0-9a-f]{64}$" }, catVout: { required: true, type: () => Number, minimum: 0 }, cats: { required: true, type: () => [Number], minimum: 0, minItems: 1 }, headlineCatNumber: { required: true, type: () => Number, minimum: 0 }, bidSats: { required: true, type: () => Number, minimum: 1, maximum: cat21_validation_1.MAX_ASK_SATS }, buyerOrdinalsAddress: { required: true, type: () => String, maxLength: 128 }, buyerPaymentAddress: { required: true, type: () => String, maxLength: 128 }, sellerPaymentAddress: { required: true, type: () => String, maxLength: 128 }, psbtBase64: { required: true, type: () => String, maxLength: 32768 } };
     }
 }
 exports.CreateBidDto = CreateBidDto;
@@ -56,10 +58,11 @@ __decorate([
         example: [42],
         type: [Number],
         minItems: 1,
+        maxItems: body_entry_limit_1.MAX_CATS_PER_COIN,
     }),
     (0, class_validator_1.IsArray)(),
     (0, class_validator_1.ArrayMinSize)(1),
-    (0, class_validator_1.ArrayUnique)(),
+    (0, unique_items_1.UniqueItems)(),
     (0, class_validator_1.IsInt)({ each: true }),
     (0, class_validator_1.Min)(0, { each: true }),
     __metadata("design:type", Array)
