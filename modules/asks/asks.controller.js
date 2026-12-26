@@ -71,6 +71,7 @@ __decorate([
             "(re-POSTing for a cat OVERWRITES the previous ask, the price change flow). " +
             "Rate-limited to 5/min/IP.",
     }),
+    (0, swagger_1.ApiPayloadTooLargeResponse)({ description: 'The body is over 1 MiB, or has too many keys and list items.' }),
     (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Exceeded 5 ask publishes per minute per IP.' }),
     (0, swagger_1.ApiCreatedResponse)({ type: ask_dto_1.AskDto }),
     (0, swagger_1.ApiBadRequestResponse)({

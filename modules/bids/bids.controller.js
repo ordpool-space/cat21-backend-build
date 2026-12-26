@@ -88,6 +88,7 @@ __decorate([
             'Different buyers coexist on the same UTXO: that\'s the FOMO channel where competing bids drive the price up.\n\n' +
             'Rate-limited to 5/min/IP.',
     }),
+    (0, swagger_1.ApiPayloadTooLargeResponse)({ description: 'The body is over 1 MiB, or has too many keys and list items.' }),
     (0, swagger_1.ApiTooManyRequestsResponse)({ description: 'Exceeded 5 bid posts per minute per IP.' }),
     (0, swagger_1.ApiCreatedResponse)({ type: bid_dto_1.BidDto }),
     (0, swagger_1.ApiBadRequestResponse)({

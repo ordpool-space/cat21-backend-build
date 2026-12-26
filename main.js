@@ -8,6 +8,7 @@ const config_1 = require("@nestjs/config");
 const sharp = require("sharp");
 const app_module_1 = require("./app.module");
 const cors_origins_1 = require("./cors-origins");
+const body_entry_limit_1 = require("./modules/shared/body-entry-limit");
 const no_store_on_error_filter_1 = require("./modules/shared/no-store-on-error.filter");
 const swagger_1 = require("./swagger");
 sharp.cache(false);
@@ -37,6 +38,7 @@ async function bootstrap() {
         ],
         credentials: false,
     });
+    (0, body_entry_limit_1.limitBodyEntries)(app);
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true,
         forbidNonWhitelisted: true,
